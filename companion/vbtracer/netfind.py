@@ -77,7 +77,10 @@ def _y_at(line, x):
     return y1 + (y2 - y1) * (x - x1) / (x2 - x1)
 
 
-def detect_net(img_bgr: np.ndarray, debug: list | None = None):
+def detect_net(img_bgr: np.ndarray, debug: list | None = None, hints: list | None = None):
+    """hints: nets the user confirmed on earlier videos, each with the
+    fingerprint of its gym ({"net", "sig", "id"}). When this picture is the
+    same gym from the same spot, that net is used (moved with the camera)."""
     h0, w0 = img_bgr.shape[:2]
     scale = WORK_W / w0
     img = cv2.resize(img_bgr, (WORK_W, int(round(h0 * scale))), interpolation=cv2.INTER_AREA)
@@ -89,7 +92,8 @@ def detect_net(img_bgr: np.ndarray, debug: list | None = None):
     gray = cv2.cvtColor(img, cv2.COLOR_BGR2GRAY)
     edges = cv2.Canny(gray, 60, 160)
     tex = _texture(gray)
-    best = None
+    remembered = _check_hints(img, hints, w, h) if hints else None
+    cands = []
     for top in lines:
         tlen = math.hypot(top[2] - top[0], top[3] - top[1])
         a1 = math.atan2(top[3] - top[1], top[2] - top[0])
@@ -119,8 +123,7 @@ def detect_net(img_bgr: np.ndarray, debug: list | None = None):
             score = length / w * (0.2 + min(mesh, 0.3)) * _aspect_fit(gap / length) * _placement(top, h) * _framing(ext, w, h)
             if debug is not None:
                 debug.append((round(score, 3), "pair", [round(v / s, 3) for v, s in zip(ext, (w, h, w, h))], round(mesh, 2), round(gap / length, 3)))
-            if best is None or score > best[0]:
-                best = (score, ext)
+            cands.append((score, ext))
         # The same line as the bottom tape, with the top tape lost against a
         # bright wall behind it: the mesh above it still shows where the net is.
         est = _top_from_mesh(tex, edges, top, tlen, h)
@@ -129,15 +132,30 @@ def detect_net(img_bgr: np.ndarray, debug: list | None = None):
             score = 0.7 * tlen / w * (0.2 + min(mesh, 0.3)) * _placement(line, h) * _framing(line, w, h)
             if debug is not None:
                 debug.append((round(score, 3), "mesh", [round(v / s, 3) for v, s in zip(line, (w, h, w, h))], round(mesh, 2), round(_y_at(top, w / 2) / h, 3)))
-            if best is None or score > best[0]:
-                best = (score, line)
+            cands.append((score, line))
 
-    if best is not None:
-        score, top = best
-        x1, x2 = _antenna_ends(mask, top, w, h) or (top[0], top[2])
-        p1 = (x1 / w, _y_at(top, x1) / h)
-        p2 = (x2 / w, _y_at(top, x2) / h)
-        return {"net": [list(p1), list(p2)], "method": "tape", "confidence": round(min(1.0, score * 3), 2)}
+    # The best few lines that are not the same line twice: when the best one
+    # is wrong, the net is usually among the next two or three.
+    picked = []
+    for score, line in sorted(cands, key=lambda c: -c[0]):
+        if all(not _same_line(line, q, h) for _, q in picked):
+            picked.append((score, line))
+        if len(picked) == 4:
+            break
+
+    def ends(line):
+        x1, x2 = _antenna_ends(mask, line, w, h) or (line[0], line[2])
+        return [[x1 / w, _y_at(line, x1) / h], [x2 / w, _y_at(line, x2) / h]]
+
+    if remembered is not None:
+        line, ncc, hint_id = remembered
+        alts = [ends(q) for _, q in picked if not _same_line(line, q, h)][:3]
+        return {"net": [[line[0] / w, line[1] / h], [line[2] / w, line[3] / h]], "method": "remembered",
+                "confidence": round(ncc, 2), "alts": alts, "hint_id": hint_id}
+    if picked:
+        score, top = picked[0]
+        return {"net": ends(top), "method": "tape", "confidence": round(min(1.0, score * 3), 2),
+                "alts": [ends(q) for _, q in picked[1:]]}
 
     # Side view (camera on the sideline): the net, its posts and the centre line
     # on the floor all sit in one plane through the camera, so they line up as one
@@ -175,6 +193,90 @@ def detect_net(img_bgr: np.ndarray, debug: list | None = None):
             "confidence": round(min(1.0, best_v[0]), 2),
         }
     return None
+
+
+def _same_line(a, b, h):
+    """Two lines over the same stretch of picture, within 1.5% of its height."""
+    lo, hi = max(a[0], b[0]), min(a[2], b[2])
+    if hi - lo < 0.4 * min(a[2] - a[0], b[2] - b[0]):
+        return False
+    return max(abs(_y_at(a, x) - _y_at(b, x)) for x in (lo, (lo + hi) / 2, hi)) < 0.015 * h
+
+
+# ---------------------------------------------------------------- memory
+# A channel usually films every match from the same spot, and a gym's fixed
+# camera always sees the same picture. So each net the user confirms is kept
+# with a small "fingerprint" of the empty gym (the median frame, blurred and
+# with the lighting taken out). A new video whose fingerprint matches one of
+# those gets that net straight away, moved by however far the picture moved
+# (a camera set up slightly differently), instead of guessing from scratch.
+SIG_W, SIG_H = 128, 72
+SCENE_MATCH = 0.6  # same camera spot: 0.67-0.95 on the test clips; other gyms <= 0.46
+
+
+def scene_signature(img_bgr: np.ndarray) -> np.ndarray:
+    g = cv2.cvtColor(img_bgr, cv2.COLOR_BGR2GRAY).astype(np.float32)
+    g = cv2.resize(g, (SIG_W * 2, SIG_H * 2), interpolation=cv2.INTER_AREA)
+    g = g - cv2.GaussianBlur(g, (0, 0), 12)  # take out lighting, keep the shapes
+    g = cv2.resize(g, (SIG_W, SIG_H), interpolation=cv2.INTER_AREA)
+    return (g - g.mean()) / (g.std() + 1e-6)
+
+
+def encode_signature(sig: np.ndarray) -> str:
+    import base64
+    return base64.b64encode(np.clip(np.round(sig * 32), -127, 127).astype(np.int8).tobytes()).decode("ascii")
+
+
+def decode_signature(text) -> np.ndarray | None:
+    import base64
+    try:
+        a = np.frombuffer(base64.b64decode(text), np.int8).astype(np.float32) / 32
+    except (TypeError, ValueError):
+        return None
+    if a.size != SIG_W * SIG_H:
+        return None
+    return a.reshape(SIG_H, SIG_W)
+
+
+def match_scene(a: np.ndarray, b: np.ndarray):
+    """How alike two fingerprints are (correlation, 1 = same) and how far the
+    picture moved from a to b, as fractions of the frame (dx, dy)."""
+    sa = cv2.resize(a, (SIG_W // 2, SIG_H // 2), interpolation=cv2.INTER_AREA)
+    sb = cv2.resize(b, (SIG_W // 2, SIG_H // 2), interpolation=cv2.INTER_AREA)
+    hh, ww = sa.shape
+    best = -1.0
+    for dy in range(-3, 4):
+        for dx in range(-3, 4):
+            A = sa[max(0, dy):hh + min(0, dy), max(0, dx):ww + min(0, dx)]
+            B = sb[max(0, -dy):hh + min(0, -dy), max(0, -dx):ww + min(0, -dx)]
+            A = A - A.mean()
+            B = B - B.mean()
+            c = float((A * B).sum() / (math.sqrt(float((A * A).sum() * (B * B).sum())) + 1e-6))
+            best = max(best, c)
+    win = cv2.createHanningWindow((SIG_W, SIG_H), cv2.CV_32F)
+    (sx, sy), _ = cv2.phaseCorrelate(a.astype(np.float32), b.astype(np.float32), win)
+    return best, sx / SIG_W, sy / SIG_H
+
+
+def _check_hints(img_bgr, hints, w, h):
+    """The remembered net whose gym looks like this one, moved with the camera."""
+    sig = scene_signature(img_bgr)
+    best = None
+    for hint in hints:
+        try:
+            (ax, ay), (bx, by) = hint["net"]
+            ref = decode_signature(hint["sig"])
+        except (KeyError, TypeError, ValueError):
+            continue
+        if ref is None:
+            continue
+        ncc, dx, dy = match_scene(ref, sig)
+        if ncc >= SCENE_MATCH and (best is None or ncc > best[0]):
+            line = [(float(ax) + dx) * w, (float(ay) + dy) * h, (float(bx) + dx) * w, (float(by) + dy) * h]
+            best = (ncc, line, hint.get("id"))
+    if best is None:
+        return None
+    return best[1], best[0], best[2]
 
 
 def _texture(gray: np.ndarray) -> np.ndarray:

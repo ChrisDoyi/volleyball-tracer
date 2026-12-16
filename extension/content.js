@@ -58,6 +58,17 @@
   let netDetect = { tries: 0, results: [], busy: false, gaveUp: false, nextAt: 0 };
   let showNetUntil = 0;
   let netAsk = null; // "Is this the net?" prompt after an automatic find
+  let netAskText = null;
+  let netNoBtn = null;
+  let netYesBtn = null;
+  let netAlts = []; // the finder's next-best lines, offered when its first pick is wrong
+  let choosing = false; // showing those lines for the user to pick one
+  let netFromMem = null; // id of the remembered net in use for this video
+  let netMem = []; // nets confirmed on earlier videos, with their gym's fingerprint
+  chrome.storage.local.get("netmem", (o) => {
+    netMem = Array.isArray(o.netmem) ? o.netmem : [];
+    sendHints();
+  });
   let skipBtn = null; // "Rallies only" toggle
   let orphaned = false;
 
@@ -75,6 +86,12 @@
       if (key in changes && !changes[key].newValue) {
         cache = null;
         setStatus();
+      }
+      if ("netmem" in changes) {
+        // Another tab (or the popup's Forget) changed the remembered gyms.
+        const v = changes.netmem.newValue;
+        netMem = Array.isArray(v) ? v : [];
+        sendHints();
       }
       return;
     }
@@ -153,6 +170,7 @@
       netDetect.busy = false;
       if (connected && !was) {
         sendConfig();
+        sendHints();
         send({ type: "reset" });
         lastCaptureMode = null;
       }
@@ -162,7 +180,9 @@
       }
       setStatus();
     } else if (msg.type === "net_result") {
-      onNetResult(msg.result);
+      onNetResult(msg.result, msg.sig);
+    } else if (msg.type === "net_sig") {
+      onNetSig(msg);
     } else if (msg.type === "hello") {
       captureWidth = msg.capture_width || 640;
       checkExtensionVersion(msg.ext_version);
@@ -416,6 +436,7 @@
     autoBtn.title = "Find the net automatically";
     autoBtn.addEventListener("click", (e) => {
       e.stopPropagation();
+      if (netFromMem) forgetMem(netFromMem); // not happy with the remembered one
       netDetect = { tries: 0, results: [], busy: false, gaveUp: false, nextAt: 0, forced: true };
       flashStatus("Looking for the net…", 4000);
     });
@@ -432,20 +453,22 @@
 
     // After an automatic find: is the line really on the top of the net?
     netAsk = el("div", "vbt-ask");
-    const askText = el("span", null, "Is the dashed blue line on the top of the net?");
-    const yesBtn = el("button", "vbt-btn", "Yes");
-    const noBtn = el("button", "vbt-btn", "No, I'll mark it");
-    yesBtn.addEventListener("click", (e) => {
+    netAskText = el("span", null, "Is the dashed blue line on the top of the net?");
+    netYesBtn = el("button", "vbt-btn", "Yes");
+    netNoBtn = el("button", "vbt-btn", "No");
+    netYesBtn.addEventListener("click", (e) => {
       e.stopPropagation();
       confirmAutoNet();
     });
-    noBtn.addEventListener("click", (e) => {
+    netNoBtn.addEventListener("click", (e) => {
       e.stopPropagation();
+      if (!choosing && netAlts.length) return startChoosing();
+      stopChoosing();
       hideNetAsk();
       startPicking();
     });
-    for (const b of [yesBtn, noBtn]) b.addEventListener("mousedown", (e) => e.stopPropagation());
-    netAsk.append(askText, yesBtn, noBtn);
+    for (const b of [netYesBtn, netNoBtn]) b.addEventListener("mousedown", (e) => e.stopPropagation());
+    netAsk.append(netAskText, netYesBtn, netNoBtn);
     container.appendChild(netAsk);
 
     side = el("div", "vbt-side");
@@ -471,8 +494,10 @@
       recording = null;
     }
     ff = null;
+    stopChoosing();
     for (const n of [canvas, hud, side, cover, netAsk, cardEl]) n && n.remove();
     video = canvas = ctx = hud = side = statusEl = cover = netAsk = cardEl = skipBtn = null;
+    netAskText = netYesBtn = netNoBtn = null;
     live = newStore();
     rallyLog = [];
     statsLog = {};
@@ -518,6 +543,9 @@
       const saved = o["net:" + key];
       net = saved ? (Array.isArray(saved) ? saved : saved.p) : null;
       netAuto = !!(saved && saved.auto);
+      netFromMem = (saved && saved.mem) || null;
+      netAlts = (saved && saved.alts) || [];
+      stopChoosing();
       netDetect = { tries: 0, results: [], busy: false, gaveUp: false, nextAt: 0 };
       if (net && netAuto && !saved.ok) showNetAsk();
       else hideNetAsk();
@@ -578,6 +606,9 @@
     stopPicking();
     netAuto = false;
     chrome.storage.local.set({ ["net:" + videoKey()]: { p: net, auto: false } });
+    if (netFromMem) forgetMem(netFromMem); // the remembered net was wrong for this video
+    netFromMem = null;
+    rememberNet(net);
     // A new net changes the labels, so saved analysis is out of date.
     if (cache) {
       cache = null;
@@ -608,17 +639,37 @@
     send({ type: "detect_net", req: d.tries, jpeg: data });
   }
 
-  function onNetResult(result) {
+  function onNetResult(result, sig) {
     const d = netDetect;
     d.busy = false;
+    if (sig) d.sig = sig;
+    if (result && result.method === "remembered") {
+      // Same gym, same camera spot as a video whose net the user confirmed.
+      useNet(result.net, { auto: true, ok: true, mem: result.hint_id });
+      netFromMem = result.hint_id;
+      netAlts = result.alts || [];
+      d.forced = false;
+      d.gaveUp = true;
+      const m = netMem.find((x) => x.id === result.hint_id);
+      if (m) {
+        m.at = Date.now();
+        saveMem();
+      }
+      showNetUntil = performance.now() + 3000;
+      flashStatus("Same gym as an earlier video: net set ✓", 4000);
+      return;
+    }
     if (result && result.net) d.results.push(result);
     const agreed = agreeingNets(d.results.slice(-3));
     if (agreed) {
       net = agreed;
       netAuto = true;
+      netFromMem = null;
+      const last = d.results[d.results.length - 1];
+      netAlts = ((last && last.alts) || []).filter((a) => !closeNets(a, agreed)).slice(0, 3);
       d.forced = false;
       d.gaveUp = true; // done for this video
-      chrome.storage.local.set({ ["net:" + videoKey()]: { p: net, auto: true } });
+      chrome.storage.local.set({ ["net:" + videoKey()]: { p: net, auto: true, alts: netAlts } });
       if (cache) {
         cache = null;
         chrome.storage.local.remove("cache:" + videoKey());
@@ -650,16 +701,195 @@
   }
 
   function confirmAutoNet() {
+    stopChoosing();
     hideNetAsk();
-    if (net) chrome.storage.local.set({ ["net:" + videoKey()]: { p: net, auto: true, ok: true } });
+    if (net) {
+      chrome.storage.local.set({ ["net:" + videoKey()]: { p: net, auto: true, ok: true } });
+      if (!netFromMem) rememberNet(net);
+    }
     flashStatus("Net confirmed ✓", 2000);
+  }
+
+  // Put a net in place for this video (picked, confirmed or remembered).
+  function useNet(p, saved) {
+    net = p;
+    netAuto = !!saved.auto;
+    chrome.storage.local.set({ ["net:" + videoKey()]: { p, ...saved } });
+    // A new net changes the labels, so saved analysis is out of date.
+    if (cache) {
+      cache = null;
+      chrome.storage.local.remove("cache:" + videoKey());
+    }
+    sendConfig();
+    send({ type: "reset" });
+    lastCaptureMode = null;
+  }
+
+  // ------------------------------------------------ "is it one of these?"
+  // When the first pick is wrong the net is usually one of the next few lines
+  // the finder saw: show them numbered and let one click (or key) choose.
+  const ALT_COLORS = ["#ffd400", "#ff4fd8", "#7dff5a"];
+
+  function startChoosing() {
+    if (!netAlts.length || !netAsk) return;
+    choosing = true;
+    netAskText.textContent = `Is it one of these? Click the right line or press 1–${netAlts.length}.`;
+    netYesBtn.style.display = "none";
+    netNoBtn.textContent = "None of them, I'll mark it";
+    showNetAsk();
+    for (const t of PICK_EVENTS) window.addEventListener(t, onChooseEvent, true);
+    window.addEventListener("keydown", onChooseKey, true);
+  }
+
+  function stopChoosing() {
+    const was = choosing;
+    choosing = false;
+    for (const t of PICK_EVENTS) window.removeEventListener(t, onChooseEvent, true);
+    window.removeEventListener("keydown", onChooseKey, true);
+    if (was && netAsk) {
+      netAskText.textContent = "Is the dashed blue line on the top of the net?";
+      netYesBtn.style.display = "";
+      netNoBtn.textContent = "No";
+    }
+  }
+
+  function onChooseKey(e) {
+    if (e.key === "Escape") {
+      e.stopPropagation();
+      stopChoosing();
+      return;
+    }
+    const i = parseInt(e.key, 10) - 1;
+    if (i >= 0 && i < netAlts.length) {
+      e.stopPropagation();
+      e.preventDefault();
+      chooseAlt(i);
+    }
+  }
+
+  function onChooseEvent(e) {
+    if (!choosing || !canvas) return;
+    if ((netAsk && netAsk.contains(e.target)) || (hud && hud.contains(e.target))) return;
+    const r = canvas.getBoundingClientRect();
+    const x = e.clientX - r.left;
+    const y = e.clientY - r.top;
+    if (x < 0 || x > r.width || y < 0 || y > r.height) return;
+    e.stopImmediatePropagation();
+    e.preventDefault();
+    if (e.type !== "click") return;
+    let best = -1;
+    let bestD = 0.04 * r.height;
+    netAlts.forEach((a, i) => {
+      const d = segDist(x, y, a[0][0] * r.width, a[0][1] * r.height, a[1][0] * r.width, a[1][1] * r.height);
+      if (d < bestD) {
+        bestD = d;
+        best = i;
+      }
+    });
+    if (best >= 0) chooseAlt(best);
+    else flashStatus("Click on one of the coloured lines", 2000);
+  }
+
+  function segDist(px, py, ax, ay, bx, by) {
+    const dx = bx - ax;
+    const dy = by - ay;
+    const t = Math.max(0, Math.min(1, ((px - ax) * dx + (py - ay) * dy) / (dx * dx + dy * dy || 1)));
+    return Math.hypot(px - ax - t * dx, py - ay - t * dy);
+  }
+
+  function chooseAlt(i) {
+    const p = netAlts[i];
+    stopChoosing();
+    hideNetAsk();
+    netAlts = netAlts.filter((_, j) => j !== i).concat(net ? [net] : []);
+    useNet(p, { auto: true, ok: true });
+    netFromMem = null;
+    rememberNet(p);
+    showNetUntil = performance.now() + 2500;
+    flashStatus("Net set ✓", 2000);
+  }
+
+  function drawAlts(W, H, dpr) {
+    ctx.lineWidth = 3 * dpr;
+    ctx.font = `bold ${13 * dpr}px system-ui, sans-serif`;
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    netAlts.forEach((a, i) => {
+      const c = ALT_COLORS[i % ALT_COLORS.length];
+      ctx.strokeStyle = c;
+      ctx.setLineDash([8 * dpr, 6 * dpr]);
+      ctx.beginPath();
+      ctx.moveTo(a[0][0] * W, a[0][1] * H);
+      ctx.lineTo(a[1][0] * W, a[1][1] * H);
+      ctx.stroke();
+      ctx.setLineDash([]);
+      const bx = a[0][0] * W - 14 * dpr;
+      const by = a[0][1] * H;
+      ctx.fillStyle = c;
+      ctx.beginPath();
+      ctx.arc(bx, by, 10 * dpr, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = "#000";
+      ctx.fillText(String(i + 1), bx, by + 0.5 * dpr);
+    });
+    ctx.textAlign = "start";
+    ctx.textBaseline = "alphabetic";
+  }
+
+  // --------------------------------------------------- remembered gyms
+  // Each net the user confirms is kept with a fingerprint of the empty gym
+  // (from the helper). Later videos from the same camera spot get that net
+  // at once instead of being guessed again.
+  const MEM_MAX = 12;
+
+  function sendHints() {
+    send({ type: "net_hints", hints: netMem.map((m) => ({ net: m.p, sig: m.sig, id: m.id })) });
+  }
+
+  function saveMem() {
+    chrome.storage.local.set({ netmem: netMem });
+  }
+
+  function rememberNet(p) {
+    const key = videoKey();
+    if (netDetect.sig) addMem(p, netDetect.sig, key);
+    else if (video && connected) {
+      const data = grabJpeg(1280);
+      if (data) send({ type: "net_sig", jpeg: data, key });
+    }
+  }
+
+  function onNetSig(msg) {
+    if (!msg.sig || msg.key !== videoKey() || !net) return;
+    addMem(net, msg.sig, msg.key);
+  }
+
+  function addMem(p, sig, key) {
+    netMem = netMem.filter((m) => m.vk !== key);
+    netMem.unshift({ id: Date.now(), p, sig, vk: key, at: Date.now() });
+    netMem.sort((a, b) => (b.at || 0) - (a.at || 0));
+    netMem = netMem.slice(0, MEM_MAX);
+    saveMem();
+    sendHints();
+  }
+
+  function forgetMem(id) {
+    netMem = netMem.filter((m) => m.id !== id);
+    saveMem();
+    sendHints();
+  }
+
+  function closeNets(a, b) {
+    // Same line: both ends within 3% of the frame, about the same slope.
+    return (
+      Math.abs(a[0][1] - b[0][1]) < 0.03 && Math.abs(a[1][1] - b[1][1]) < 0.03 &&
+      Math.abs(Math.atan2(a[1][1] - a[0][1], a[1][0] - a[0][0]) - Math.atan2(b[1][1] - b[0][1], b[1][0] - b[0][0])) < 0.08
+    );
   }
 
   function agreeingNets(results) {
     // Two results agree if both ends are within 3% of the frame of each other.
-    const close = (a, b) =>
-      Math.abs(a[0][1] - b[0][1]) < 0.03 && Math.abs(a[1][1] - b[1][1]) < 0.03 &&
-      Math.abs(Math.atan2(a[1][1] - a[0][1], a[1][0] - a[0][0]) - Math.atan2(b[1][1] - b[0][1], b[1][0] - b[0][0])) < 0.08;
+    const close = closeNets;
     for (let i = 0; i < results.length; i++) {
       const group = results.filter((r) => close(r.net, results[i].net));
       if (group.length >= 2) {
@@ -1121,7 +1351,8 @@
     if (store !== live) cachedRallyEvents(now);
     lastDrawT = now;
 
-    const showNet = picking || performance.now() < showNetUntil;
+    if (choosing) drawAlts(W, H, dpr);
+    const showNet = !choosing && (picking || performance.now() < showNetUntil);
     if (showNet && (net || (picking && picking.length))) {
       const p = picking && picking.length ? picking : net;
       ctx.strokeStyle = "rgba(0,229,255,0.95)"; // cyan: visible against the white net tape

@@ -122,30 +122,38 @@ def calibrate(corners, aspect: float, net=None) -> Camera | None:
 
 
 # --------------------------------------------------------------- 3D flights
-def simulate(p0, v0, ts, drag=DRAG, step=1 / 240):
-    """Ball positions at times ts (from 0), thrown from p0 with velocity v0."""
-    p = np.array(p0, float)
-    v = np.array(v0, float)
-    out = np.empty((len(ts), 3))
-    t = 0.0
+def simulate_many(p0, v0, ts, drag=DRAG, step=1 / 120):
+    """Ball positions (B x len(ts) x 3) at times ts (from 0, increasing) for
+    B throws at once, each from p0[b] with velocity v0[b] (B x 3)."""
+    p = np.array(p0, float).reshape(-1, 3).copy()
+    v = np.array(v0, float).reshape(-1, 3).copy()
+    out = np.empty((p.shape[0], len(ts), 3))
     g = np.array([0.0, -G, 0.0])
 
     def acc(v):
-        return g - drag * np.linalg.norm(v) * v
+        return g - drag * np.linalg.norm(v, axis=1, keepdims=True) * v
 
+    t = 0.0
     for i, tt in enumerate(ts):
         while t < tt - 1e-9:
             h = min(step, tt - t)
-            k1v = acc(v)
-            k2v = acc(v + 0.5 * h * k1v)
-            k3v = acc(v + 0.5 * h * k2v)
-            k4v = acc(v + h * k3v)
-            # (Positions: velocities at the same four stages.)
-            p = p + h / 6 * (v + 2 * (v + 0.5 * h * k1v) + 2 * (v + 0.5 * h * k2v) + (v + h * k3v))
-            v = v + h / 6 * (k1v + 2 * k2v + 2 * k3v + k4v)
+            k1 = acc(v)
+            v2 = v + 0.5 * h * k1
+            k2 = acc(v2)
+            v3 = v + 0.5 * h * k2
+            k3 = acc(v3)
+            v4 = v + h * k3
+            k4 = acc(v4)
+            p = p + h / 6 * (v + 2 * v2 + 2 * v3 + v4)
+            v = v + h / 6 * (k1 + 2 * k2 + 2 * k3 + k4)
             t += h
-        out[i] = p
+        out[:, i] = p
     return out
+
+
+def simulate(p0, v0, ts, drag=DRAG):
+    """Ball positions at times ts (from 0), thrown from p0 with velocity v0."""
+    return simulate_many(p0, v0, ts, drag)[0]
 
 
 class Flight3D:
@@ -158,7 +166,7 @@ class Flight3D:
         self.n = n
 
 
-def fit_flight(cam: Camera, pts, t0: float, size_scale: float = 1.0, drag: float = DRAG,
+def fit_flight(cam: Camera, pts, t0: float, size_scale: float = 1.0, drag: float | None = None,
                sd_px: float = 2.0, sd_size: float = 0.15, start=None, sd_start: float = 0.25) -> Flight3D | None:
     """Fit a throw under gravity and drag to one flight's sightings.
 
@@ -168,6 +176,8 @@ def fit_flight(cam: Camera, pts, t0: float, size_scale: float = 1.0, drag: float
     before it, if known: a short, fast flight (a spike) is then pinned down
     much better.
     """
+    if drag is None:
+        drag = DRAG
     pts = sorted(pts, key=lambda p: p[0])
     if len(pts) < 6:
         return None
@@ -202,8 +212,7 @@ def fit_flight(cam: Camera, pts, t0: float, size_scale: float = 1.0, drag: float
         th[3:] = (pb - start) / max(ts[j], 1e-3)
         th[4] += 0.5 * G * ts[j]
 
-    def resid(th):
-        P = simulate(th[:3], th[3:], ts, drag)
+    def resid_of(th, P):
         px, py, z = cam.project(P)
         if np.any(z <= 0.5):
             return None
@@ -214,6 +223,9 @@ def fit_flight(cam: Camera, pts, t0: float, size_scale: float = 1.0, drag: float
             r.append((th[:3] - start) / sd_start)
         return np.concatenate(r)
 
+    def resid(th):
+        return resid_of(th, simulate(th[:3], th[3:], ts, drag))
+
     r = resid(th)
     if r is None:
         return None
@@ -222,10 +234,10 @@ def fit_flight(cam: Camera, pts, t0: float, size_scale: float = 1.0, drag: float
     J = None
     for _ in range(25):
         J = np.empty((len(r), 6))
+        ths = th + np.eye(6) * 1e-4
+        Ps = simulate_many(ths[:, :3], ths[:, 3:], ts, drag)
         for k in range(6):
-            d = np.zeros(6)
-            d[k] = 1e-4
-            rk = resid(th + d)
+            rk = resid_of(ths[k], Ps[k])
             if rk is None:
                 return None
             J[:, k] = (rk - r) / 1e-4

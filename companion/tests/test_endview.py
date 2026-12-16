@@ -20,7 +20,7 @@ EXPECTED = [r[0] for r in END_RALLY]
 
 
 def run_end(fps=60.0, sizes=True, size_noise=0.0, bias=1.0, noise=0.0015, seed=1, n_rallies=2, low=False,
-            shift=0.0, extra=None, hide=None):
+            shift=0.0, extra=None, hide=None, court_marked=False):
     """shift: move the picture up (camera tilted down), so high balls leave the top.
     extra: function(fps) -> more (t, x, y, size) sightings (e.g. a ball carried around)."""
     rng = np.random.default_rng(seed)
@@ -35,6 +35,13 @@ def run_end(fps=60.0, sizes=True, size_noise=0.0, bias=1.0, noise=0.0015, seed=1
     (a, b) = end_net(view.get("cam"))
     net = ((a[0], a[1] - shift), (b[0], b[1] - shift))
     tr = Tracker(TrackerConfig(aspect=16 / 9, start_score=0.25), net=net)
+    if court_marked:
+        from vbtracer import court
+
+        cam = view.get("cam")
+        corners = [project(X, 0.0, Z + 9, cam)[:2] for X, Z in court.FAR_HALF]
+        corners = [(x, y - shift) for x, y in corners]
+        tr.set_court(court.calibrate(corners, 16 / 9, net=net))
     events = []
     for f in range(int(total * fps)):
         t = f / fps
@@ -202,27 +209,32 @@ def _true_speeds(rally, start):
 
 
 @pytest.mark.parametrize("low", [False, True])
-def test_speed_after_each_touch(low):
+def test_speed_after_each_touch(low, monkeypatch):
     from synthetic import END_START
+    from vbtracer import court
 
+    monkeypatch.setattr(court, "DRAG", 0.0)  # (the synthetic ball flies without air drag)
     view = dict(cam=LOW_CAM, rally=LOW_RALLY, start=LOW_START) if low else {}
     _, touches, _ = end_schedule(3, 60.0, **view)
     truth = _true_speeds(LOW_RALLY if low else END_RALLY, LOW_START if low else END_START) * 3
-    tr, events = run_end(n_rallies=3, size_noise=0.05, low=low)
+    tr, events = run_end(n_rallies=3, size_noise=0.08, low=low, court_marked=True)
     measured = {}
     for e in events:
         if e["type"] == "speed":
             i = min(range(len(touches)), key=lambda k: abs(touches[k][0] - e["flight"]))
             if abs(touches[i][0] - e["flight"]) < 0.15:
                 measured[i] = e["kmh"]
-    # Once the camera's distance is learned from the first serve, later rallies
-    # should read close to the real speeds.
-    n = len(touches) // 3
-    later = [i for i in range(n, len(touches)) if i in measured]
-    assert len(later) >= 0.85 * (len(touches) - n)
-    err = [abs(measured[i] - truth[i]) / truth[i] for i in later]
-    assert np.median(err) < 0.12, [(touches[i][1], measured[i], round(truth[i])) for i in later]
-    assert np.mean([e < 0.3 for e in err]) >= 0.8, [(touches[i][1], measured[i], round(truth[i])) for i in later]
+    shown = sorted(measured)
+    assert len(shown) >= 0.75 * len(touches)
+    err = [abs(measured[i] - truth[i]) / truth[i] for i in shown]
+    detail = [(touches[i][1], measured[i], round(truth[i])) for i in shown]
+    assert np.median(err) < 0.05, detail
+    assert max(err) < 0.2, detail
+
+
+def test_no_speeds_until_the_court_is_marked():
+    _, events = run_end(size_noise=0.05)
+    assert not [e for e in events if e["type"] == "speed"]
 
 
 def _true_peaks(rally, start):

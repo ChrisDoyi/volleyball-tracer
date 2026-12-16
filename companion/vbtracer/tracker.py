@@ -16,6 +16,8 @@ import math
 
 import numpy as np
 
+from . import court
+
 TOUCH_TYPES = ("serve", "receive", "set", "attack", "block", "dig", "free")
 
 
@@ -220,7 +222,12 @@ class Tracker:
         # Real gravity is 46.7 diameters/s^2, so this calibrates the detector's
         # box size: boxes 10% too big make gravity look 10% weaker.
         self.gd_samples: list[float] = []
+        self.court_cam = None  # court.Camera once the viewer marked the court: speeds in 3D
         self.reset()
+
+    def set_court(self, cam):
+        """The camera worked out from the court's corners (court.calibrate), or None."""
+        self.court_cam = cam
 
     # ------------------------------------------------------------------ setup
     def set_net(self, net):
@@ -281,7 +288,8 @@ class Tracker:
         self.parked: list[list] = []  # [x, y, last seen] of things parked dead still
         self.hidden: set[int] = set()  # segments tracked while the ball is dead
         self.held: dict[int, list] = {}  # their events, released if one turns out to be a serve
-        self.speed_done: set[float] = set()  # flights whose speed was sent
+        self.speed_done: set[float] = set()  # flights whose speed was worked out
+        self.last_fit = None  # (flight start, court.Flight3D) of the latest flight fitted in 3D
         self.height_done: set[float] = set()  # flights whose peak height was sent
         self.zn_seen: set[float] = set()  # serves already used to learn the net's distance
         self.unproven: set[int] = set()  # picked up mid-point, not yet seen falling with gravity
@@ -641,8 +649,6 @@ class Tracker:
         self.recent.append((p[0], p[1], p[2], seg.id))
         x, y = self._out(p[1], p[2])
         events.append({"type": "point", "seg": seg.id, "t": p[0], "x": round(x, 5), "y": round(y, 5)})
-        if seg is self.current and seg.flight_start_t not in self.speed_done and p[0] - seg.flight_start_t >= self.cfg.speed_window:
-            self._report_speed(seg, events)
 
     def _end_segment(self, seg: Segment, t: float, reason: str, events):
         if seg.end_t is not None:
@@ -653,8 +659,8 @@ class Tracker:
         if seg.label == "serve" and seg.flight_start_t not in self.zn_seen and seg.id not in self.hidden and seg.id not in self.unproven:
             self.zn_seen.add(seg.flight_start_t)
             self._learn_net_distance(seg.flight_start_t)
-        if seg.flight_start_t not in self.speed_done and reason in ("touch", "lost", "out"):
-            self._report_speed(seg, events)  # a short flight: measure what there is
+        if seg.flight_start_t not in self.speed_done and reason in ("touch", "lost", "dead"):
+            self._report_speed(seg, t, events)  # the flight is over: fit all of it
         if seg.flight_start_t not in self.height_done and reason in ("touch", "lost", "out", "dead"):
             self._report_height(seg, events)
         ev = {"type": "segment_end", "seg": seg.id, "t": t, "reason": reason}
@@ -695,19 +701,34 @@ class Tracker:
             self.zn_samples.append(zn)
             self.zn_samples = self.zn_samples[-15:]
 
-    def _report_speed(self, seg: Segment, events):
+    def _report_speed(self, seg: Segment, t_end: float, events):
+        """Speed off the hand, from the whole flight fitted in 3D through the
+        camera worked out from the court (none until the court is marked)."""
+        cam = self.court_cam
         flight = seg.flight_start_t
-        if seg.label == "serve" and flight not in self.zn_seen and seg.id not in self.hidden and seg.id not in self.unproven:
-            # Learn the camera's distance from this serve before measuring it.
-            self.zn_seen.add(flight)
-            self._learn_net_distance(flight)
-        segs = sorted((s for s in self.segments.values() if s.flight_start_t == flight), key=lambda s: s.id)
-        pts = sorted((p for s in segs for p in s.points), key=lambda p: p[0])
-        v = self._flight_speed(pts, flight)
-        if v is None:
-            return
         self.speed_done.add(flight)
-        events.append({"type": "speed", "seg": segs[0].id, "flight": flight, "kmh": round(v * 3.6)})
+        if cam is None:
+            return
+        segs = sorted((s for s in self.segments.values() if s.flight_start_t == flight), key=lambda s: s.id)
+        pts = sorted((p for s in segs for p in s.points if len(p) > 4), key=lambda p: p[0])
+        # A touch: the ball starts where the flight before it ended.
+        start = None
+        if self.last_fit is not None:
+            t_prev, prev, end_prev, why_prev = self.last_fit
+            if why_prev == "touch" and abs(end_prev - flight) < 0.05 and 0 < flight - t_prev < 4 and prev.rms_px < 4.0:
+                start = court.simulate(prev.p0, prev.v0, [flight - t_prev])[0]
+        fl = court.fit_flight(cam, pts, flight, size_scale=self._size_scale(), start=start)
+        if fl is None:
+            self.last_fit = None
+            return
+        self.last_fit = (flight, fl, t_end, seg.end_reason)
+        if not court.trusted(fl, cam):
+            return
+        events.append({
+            "type": "speed", "seg": segs[0].id, "flight": flight, "label": seg.label, "t": round(t_end, 3),
+            "kmh": round(fl.speed * 3.6), "sd": round(fl.speed_sd * 3.6, 1),
+            "p0": [round(float(v), 2) for v in fl.p0],
+        })
 
     def _report_height(self, seg: Segment, events):
         flight = seg.flight_start_t
@@ -767,49 +788,6 @@ class Tracker:
             return None
         h = (self._tape_y(x_top) - 0.5) * w_net * d - (y_top - 0.5) * w * d
         return h if -1.0 < h < 10.0 else None
-
-    def _flight_speed(self, pts, t0: float) -> float | None:
-        """The ball's speed (m/s) just after the touch that started this flight.
-
-        Positions are worked out in metres from the ball's size in the picture
-        (a 21 cm ball that looks s frame-heights wide is 0.21/s metres per
-        frame-height away from the middle of the picture). Gravity is taken out
-        of the up-down part, so a set is measured as it leaves the hands."""
-        cfg = self.cfg
-        win = [p for p in pts if p[0] - t0 <= cfg.speed_window and len(p) > 4 and p[4] > 0]
-        if len(win) < 6 or win[-1][0] - win[0][0] < 0.1 or win[0][0] - t0 > 0.15:
-            return None
-        ts = np.array([p[0] for p in win]) - t0
-        size = np.array([p[4] for p in win]) / self._size_scale()
-        # Box sizes jitter from frame to frame: smooth the distance with a line
-        # (the ball flies at a steady speed towards or away from the camera),
-        # leaving out the odd box that was much too big or small.
-        inv = 1.0 / size
-        coef = np.polyfit(ts, inv, 1)
-        res = inv - np.polyval(coef, ts)
-        mad = float(np.median(np.abs(res))) * 1.4826 + 1e-9
-        keep = np.abs(res) <= 2.5 * mad
-        if keep.sum() >= 5 and not keep.all():
-            coef = np.polyfit(ts[keep], inv[keep], 1)
-        w = np.polyval(coef, ts)
-        if np.any(w <= 0):
-            return None
-        if np.std((inv - w)[keep]) > 0.2 * float(np.mean(w)):
-            return None  # sizes all over the place: something else got mixed in
-        d = cfg.ball_diameter_m
-        xs = (np.array([p[1] for p in win]) - 0.5 * cfg.aspect) * w * d
-        ys = (np.array([p[2] for p in win]) - 0.5) * w * d - 0.5 * 9.81 * ts**2
-        vx = float(np.polyfit(ts, xs, 1)[0])
-        vy = float(np.polyfit(ts, ys, 1)[0])
-        vz = 0.0
-        if self.end_net is not None and self.net_len > 0:
-            # Distance from the camera: the net's width in the picture against
-            # its real width, at the assumed distance, gives the lens's zoom.
-            f = self._camera_net_distance() * self.net_len / cfg.net_length_m
-            vz = f * d * float(coef[0])
-        v = math.sqrt(vx * vx + vy * vy + vz * vz)
-        self.last_speed_parts = (vx, vy, vz, len(win))
-        return v if 1.0 < v < 45.0 else None
 
     def _relabel(self, seg: Segment, label: str, events):
         if seg.label != label:

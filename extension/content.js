@@ -10,6 +10,8 @@
   let container = null;
   let canvas = null;
   let ctx = null;
+  let courtLayer = null; // top layer for marking the court, above YouTube's own overlays
+  let courtCtx = null;
   let hud = null;
   let side = null;
   let statusEl = null;
@@ -90,6 +92,8 @@
   let labelRecord;
   let scorePanel = null;
   let scoreText = null;
+  let scoreWhy = null;
+  let scoreOk = null;
   let scoreCoverage = 0;
   let scoreRewind = null;
   let scoreEvents = [];
@@ -527,6 +531,9 @@
     canvas = el("canvas", "vbt-canvas");
     container.appendChild(canvas);
     ctx = canvas.getContext("2d");
+    courtLayer = el("canvas", "vbt-court-layer");
+    container.appendChild(courtLayer);
+    courtCtx = courtLayer.getContext("2d");
 
     hud = el("div", "vbt-hud");
     statusEl = el("span", "vbt-pill");
@@ -610,9 +617,10 @@
     ffPending = null;
     stopChoosing();
     closeClipBox();
-    for (const n of [canvas, hud, side, netAsk, cardEl, courtBox]) n && n.remove();
+    for (const n of [canvas, courtLayer, hud, side, netAsk, cardEl, courtBox]) n && n.remove();
+    courtLayer = courtCtx = null;
     video = canvas = ctx = hud = side = statusEl = netAsk = cardEl = skipBtn = courtBox = null;
-    scorePanel = scoreText = null;
+    scorePanel = scoreText = scoreWhy = scoreOk = null;
     netAskText = netYesBtn = netNoBtn = null;
     live = newStore();
     rallyLog = [];
@@ -713,7 +721,7 @@
     }
     scoreCoverage = Math.max(scoreCoverage, t);
     for (const event of events) {
-      if (["serve_start", "rally_end", "rally_resume", "score_gap"].includes(event.type)) {
+      if (["serve_start", "serve_side", "rally_end", "rally_resume", "score_gap"].includes(event.type)) {
         VBT_SCORE.add(scoreEvents, event);
       }
     }
@@ -724,7 +732,7 @@
       ? [...scoreEvents, { type: "score_gap", t: scoreCoverage + 1.5, why: "untracked video" }]
       : scoreEvents;
     const result = VBT_SCORE.at(t, observations, scoreChanges || []);
-    if (!scoreChanges) result.unsure = true;
+    if (!scoreChanges) result.unknown = true;
     return result;
   }
 
@@ -733,7 +741,12 @@
     const current = scoreAt(video.currentTime);
     const text = VBT_SCORE.display(current);
     if (scoreText.textContent !== text) scoreText.textContent = text;
-    scoreText.title = current.reason || (current.pending ? "Waiting for the next serve" : current.confidence);
+    scoreText.title = current.reason || (current.pending ? "Point over: the next serve gives it to the serving side" : current.confidence);
+    if (scoreOk) scoreOk.style.display = current.unsure && !current.unknown ? "" : "none";
+    if (scoreWhy) {
+      scoreWhy.textContent = current.unsure && !current.unknown ? current.reason + ". Fix it with the buttons below if it's wrong." : "";
+      scoreWhy.style.display = scoreWhy.textContent ? "" : "none";
+    }
   }
 
   function saveScore(change) {
@@ -753,6 +766,8 @@
     scoreText = el("div", "vbt-score-value");
     scoreText.setAttribute("aria-live", "polite");
     scorePanel.appendChild(scoreText);
+    scoreWhy = el("div", "vbt-score-why");
+    scorePanel.appendChild(scoreWhy);
     const controls = el("div", "vbt-score-controls");
     const button = (label, description, action) => {
       const b = el("button", "vbt-btn", label);
@@ -770,6 +785,8 @@
       }
     }
     controls.appendChild(button("Swap sides", "Swap sides", () => saveScore({ type: "swap" })));
+    scoreOk = button("Score is right", "The score shown is right: clear the question mark", () => saveScore({ type: "ok" }));
+    controls.appendChild(scoreOk);
     scorePanel.appendChild(controls);
     const form = el("form", "vbt-score-controls");
     const input = (label) => {
@@ -873,8 +890,10 @@
     if (!video || !canvas) return;
     if (!connected) return flashStatus("Start the helper app first", 3000);
     if (picking) stopPicking();
+    const wasPlaying = courtPick ? courtPick.wasPlaying : courtCheck ? courtCheck.wasPlaying : !video.paused;
     courtCheck = null;
-    courtPick = { pts: [], mouse: null, wasPlaying: courtPick ? courtPick.wasPlaying : !video.paused };
+    removeCheckListeners();
+    courtPick = { pts: [], mouse: null, wasPlaying };
     video.pause(); // a still picture to click on
     for (const t of PICK_EVENTS) window.addEventListener(t, onCourtEvent, true);
     window.addEventListener("pointermove", onCourtMove, true);
@@ -891,6 +910,8 @@
     for (const t of PICK_EVENTS) window.removeEventListener(t, onCourtEvent, true);
     window.removeEventListener("pointermove", onCourtMove, true);
     window.removeEventListener("keydown", onCourtKey, true);
+    removeCheckListeners();
+    if (container) container.style.cursor = "";
     if (courtBox) courtBox.classList.remove("vbt-show");
     hud && hud.classList.remove("vbt-attn");
     if (was) sendConfig(); // back to the court in use (or none)
@@ -960,6 +981,7 @@
       e.preventDefault();
       return stopCourtPick();
     }
+    if (courtCheck) return nudgeCheckCorner(e);
     if (!courtPick) return;
     if (k === "Backspace" || ((k === "z" || k === "Z") && (e.ctrlKey || e.metaKey))) {
       e.stopPropagation();
@@ -986,6 +1008,23 @@
   function onCourtResult(msg) {
     if (msg.req !== courtReq) return; // a court sent with an ordinary config
     if (msg.ok) courtLines = msg.lines ? { lines: msg.lines, net: msg.net_lines || [] } : null;
+    if (courtCheck && !courtPick) {
+      // A corner was dragged: redraw the court from the new corners, or put
+      // the corner back if they no longer fit a court.
+      courtCheck.pending = false;
+      if (msg.ok) {
+        courtCheck.res = msg;
+        courtCheck.good = courtCheck.pts;
+        courtCheck.error = null;
+      } else {
+        courtCheck.pts = courtCheck.good;
+        courtCheck.error = "That doesn't fit a court, so the corner went back. Try again.";
+        courtReq++;
+        sendConfig();
+      }
+      renderCourtBox();
+      return;
+    }
     if (!courtPick || !courtPick.sent) return;
     if (!msg.ok && courtPick.original && courtPick.sent.some((p, i) => p !== courtPick.original[i])) {
       courtPick.sent = courtPick.original;
@@ -1000,15 +1039,16 @@
       renderCourtBox();
       return;
     }
-    courtCheck = { pts: courtPick.sent, original: courtPick.original, res: msg, wasPlaying: courtPick.wasPlaying };
+    courtCheck = { pts: courtPick.sent, good: courtPick.sent, original: courtPick.original, res: msg, wasPlaying: courtPick.wasPlaying, sel: null, drag: null };
     courtPick = null;
     for (const t of PICK_EVENTS) window.removeEventListener(t, onCourtEvent, true);
     window.removeEventListener("pointermove", onCourtMove, true);
+    for (const t of CHECK_EVENTS) window.addEventListener(t, onCheckEvent, true);
     renderCourtBox();
   }
 
   function confirmCourt() {
-    if (!courtCheck) return;
+    if (!courtCheck || courtCheck.pending || courtCheck.drag) return;
     court = courtCheck.pts;
     const key = videoKey();
     chrome.storage.local.set({ ["court:" + key]: { c: court } });
@@ -1113,13 +1153,17 @@
       courtBox.appendChild(courtMap(-1, 4));
       textCol.append(
         el("div", "big", "Do the yellow lines sit on the court's lines?"),
-        el("div", null, "All of them, including the near half and the 3 m lines. If some are off, a corner was missed: redo it."),
+        el("div", null, "All of them, including the near half and the 3 m lines. If some are off, drag the corner that's wrong (arrow keys then nudge it a pixel at a time)."),
         el("div", "dim", `Camera ${r.height_m} m up, ${r.behind_net_m} m behind the net · net ${r.net_height === 2.24 ? "2.24 m (women)" : "2.43 m (men)"}`)
       );
       if (courtCheck.original && courtCheck.pts.some((p, i) => p !== courtCheck.original[i])) {
         textCol.appendChild(el("div", "dim", "Hollow circles mark your clicks. The filled dots show the adjusted corners."));
       }
-      buttons.append(btn("Yes, use it", confirmCourt));
+      if (courtCheck.pending) textCol.appendChild(el("div", "dim", "Redrawing the court…"));
+      if (courtCheck.error) textCol.appendChild(el("div", "err", courtCheck.error));
+      const yes = btn("Yes, use it", confirmCourt);
+      yes.disabled = !!(courtCheck.pending || courtCheck.drag);
+      buttons.append(yes);
       if (courtCheck.original && courtCheck.pts.some((p, i) => p !== courtCheck.original[i])) {
         buttons.append(btn("Use original clicks", () => {
           const { original, wasPlaying } = courtCheck;
@@ -1152,6 +1196,136 @@
   }
 
   // Corners clicked so far, the outline between them and a magnifier.
+  // ------------------------------------------ dragging corners to fix them
+  // While the viewer checks the drawn court, each corner is a handle: press
+  // and drag it onto the real corner (with the magnifier), or nudge the last
+  // one with the arrow keys. The helper redraws the court after each change.
+  const CHECK_EVENTS = ["pointerdown", "pointermove", "pointerup", "pointercancel", "mousedown", "mouseup", "click", "dblclick"];
+  const HANDLE_PX = 16; // how close (CSS px) a press must be to grab a corner
+
+  function removeCheckListeners() {
+    for (const t of CHECK_EVENTS) window.removeEventListener(t, onCheckEvent, true);
+  }
+
+  function nearestHandle(e) {
+    const r = canvas.getBoundingClientRect();
+    let best = null;
+    let bestD = HANDLE_PX;
+    courtCheck.pts.forEach((p, i) => {
+      const d = Math.hypot(r.left + p[0] * r.width - e.clientX, r.top + p[1] * r.height - e.clientY);
+      if (d <= bestD) {
+        best = i;
+        bestD = d;
+      }
+    });
+    return best;
+  }
+
+  function onCheckEvent(e) {
+    if (!courtCheck || !canvas) return;
+    const drag = courtCheck.drag;
+    if (!drag && ((courtBox && courtBox.contains(e.target)) || (hud && hud.contains(e.target)))) return;
+    const [x, y] = courtXY(e);
+    const inside = x >= 0 && x <= 1 && y >= 0 && y <= 1;
+    if (e.type === "pointermove") {
+      if (drag) {
+        const nx = Math.min(1, Math.max(0, x + drag.off[0]));
+        const ny = Math.min(1, Math.max(0, y + drag.off[1]));
+        courtCheck.pts = courtCheck.pts.map((p, i) => (i === drag.i ? [nx, ny] : p));
+        e.stopImmediatePropagation();
+        e.preventDefault();
+      } else if (container) {
+        container.style.cursor = inside && nearestHandle(e) != null ? "grab" : "";
+      }
+      return;
+    }
+    if (!drag && !inside) return;
+    // Nothing on the video reaches YouTube while checking (a click would play it).
+    e.stopImmediatePropagation();
+    e.preventDefault();
+    if (e.type === "pointerdown") {
+      const i = nearestHandle(e);
+      if (i == null) return;
+      const p = courtCheck.pts[i];
+      courtCheck.drag = { i, off: [p[0] - x, p[1] - y] };
+      courtCheck.sel = i;
+      courtCheck.error = null;
+      if (container) container.style.cursor = "grabbing";
+      renderCourtBox();
+    } else if ((e.type === "pointerup" || e.type === "pointercancel") && drag) {
+      courtCheck.drag = null;
+      if (container) container.style.cursor = "grab";
+      if (courtCheck.pts[drag.i] !== courtCheck.good[drag.i]) resolveCheck();
+      else renderCourtBox();
+    }
+  }
+
+  // Arrow keys nudge the last dragged corner by one video pixel (Shift: five).
+  function nudgeCheckCorner(e) {
+    const d = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[e.key];
+    const i = courtCheck.sel;
+    if (!d || i == null || courtCheck.drag) return;
+    e.stopPropagation();
+    e.preventDefault();
+    const step = e.shiftKey ? 5 : 1;
+    const p = courtCheck.pts[i];
+    const q = [
+      Math.min(1, Math.max(0, p[0] + (d[0] * step) / (video.videoWidth || 1280))),
+      Math.min(1, Math.max(0, p[1] + (d[1] * step) / (video.videoHeight || 720))),
+    ];
+    courtCheck.pts = courtCheck.pts.map((r, j) => (j === i ? q : r));
+    clearTimeout(courtCheck.nudgeT);
+    courtCheck.nudgeT = setTimeout(resolveCheck, 250);
+  }
+
+  function resolveCheck() {
+    if (!courtCheck) return;
+    // Corners placed by hand are the viewer's call: no more "original clicks".
+    courtCheck.original = null;
+    courtCheck.pending = true;
+    courtReq++;
+    sendConfig();
+    renderCourtBox();
+  }
+
+  function drawCornerHandles(W, H, dpr) {
+    const c = courtCheck;
+    c.pts.forEach((p, i) => {
+      const on = c.sel === i;
+      ctx.beginPath();
+      ctx.arc(p[0] * W, p[1] * H, (on ? 8 : 7) * dpr, 0, Math.PI * 2);
+      ctx.fillStyle = on ? "rgba(255,212,0,0.45)" : "rgba(255,212,0,0.2)";
+      ctx.fill();
+      ctx.lineWidth = 2 * dpr;
+      ctx.strokeStyle = on ? "#fff" : "rgba(255,255,255,0.85)";
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.arc(p[0] * W, p[1] * H, 1.5 * dpr, 0, Math.PI * 2);
+      ctx.fillStyle = "#fff";
+      ctx.fill();
+    });
+    if (c.drag) drawLens(c.pts[c.drag.i], W, H, dpr);
+  }
+
+  // Everything for marking the court is drawn on its own layer above the
+  // player, before the tracers, so nothing YouTube shows over a paused video
+  // and no error in the tracer drawing can hide it.
+  function drawCourtLayer(W, H, dpr) {
+    if (!courtLayer) return;
+    const main = ctx;
+    ctx = courtCtx;
+    try {
+      if (courtCheck) {
+        drawCourtLines({ lines: courtCheck.res.lines || [], net: courtCheck.res.net_lines || [] }, W, H, dpr);
+        if (!courtCheck.drag) drawCornerMoves(W, H, dpr);
+        drawCornerHandles(W, H, dpr);
+      } else if (courtLines && court && performance.now() < showCourtUntil) drawCourtLines(courtLines, W, H, dpr);
+      if (courtPick) drawCourtPick(W, H, dpr);
+    } finally {
+      ctx = main;
+    }
+  }
+
   function drawCornerMoves(W, H, dpr) {
     if (!courtCheck.original) return;
     ctx.save();
@@ -1192,7 +1366,12 @@
       ctx.fill();
     }
     const m = courtPick.mouse || (pts.length ? pts[pts.length - 1] : null);
-    if (!m || courtPick.sent || !video.videoWidth) return;
+    if (!m || courtPick.sent) return;
+    drawLens(m, W, H, dpr);
+  }
+
+  function drawLens(m, W, H, dpr) {
+    if (!video.videoWidth) return;
     // Magnifier: 4x around the pointer, beside it and away from the
     // instructions at the top, so it covers neither.
     const R = 70 * dpr;
@@ -1707,6 +1886,15 @@
     canvas.style.width = r.width + "px";
     canvas.style.height = r.height + "px";
     ctx.clearRect(0, 0, W, H);
+    if (courtLayer) {
+      if (courtLayer.width !== W || courtLayer.height !== H) {
+        courtLayer.width = W;
+        courtLayer.height = H;
+      }
+      Object.assign(courtLayer.style, { left: canvas.style.left, top: canvas.style.top, width: canvas.style.width, height: canvas.style.height });
+      courtCtx.clearRect(0, 0, W, H);
+      drawCourtLayer(W, H, dpr);
+    }
     if (!settings.enabled) return;
 
     const now = video.currentTime;
@@ -1792,11 +1980,6 @@
     }
 
     if (choosing) drawAlts(W, H, dpr);
-    if (courtCheck) {
-      drawCourtLines({ lines: courtCheck.res.lines || [], net: courtCheck.res.net_lines || [] }, W, H, dpr);
-      drawCornerMoves(W, H, dpr);
-    } else if (courtLines && court && performance.now() < showCourtUntil) drawCourtLines(courtLines, W, H, dpr);
-    if (courtPick) drawCourtPick(W, H, dpr);
     const showNet = !choosing && (picking || performance.now() < showNetUntil);
     if (showNet && (net || (picking && picking.length))) {
       const p = picking && picking.length ? picking : net;

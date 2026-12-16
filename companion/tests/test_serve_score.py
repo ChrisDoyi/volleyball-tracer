@@ -67,3 +67,17 @@ def test_marked_court_uses_a_trusted_flight_from_an_end_line(start_z, motion_z, 
     side, confidence = tracker._serve_origin(0, points)
     assert side == expected
     assert (confidence == "clear calibrated flight") == (expected is not None)
+
+
+def test_the_receive_confirms_fills_in_or_contradicts_the_serve_side():
+    from vbtracer.tracker import Tracker, TrackerConfig
+    tr = Tracker(TrackerConfig())
+    cases = [(None, 1, "far", "from the receive"), ("far", 1, "far", "serve and receive agree"),
+             ("near", 1, None, "serve and receive disagree"), (None, -1, "near", "from the receive")]
+    for served, receive, side, confidence in cases:
+        tr.serve_check = {"t": 3.0, "side": served}
+        tr._check_serve_side(receive)
+        assert tr.side_events.pop() == {"type": "serve_side", "t": 3.0, "side": side, "confidence": confidence}
+    tr.serve_check = {"t": 3.0, "side": None}
+    tr._check_serve_side(0)  # receive side unclear: nothing to say
+    assert tr.side_events == [] and tr.serve_check is None

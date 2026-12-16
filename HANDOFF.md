@@ -1,6 +1,6 @@
 # Volleyball Tracer: handoff notes
 
-Status as of 0.12.2 (2026-12-16). Read this first, then `README.md` (user-facing
+Status as of 0.12.4 (2026-12-16). Read this first, then `README.md` (user-facing
 features and setup) and `CODEX_PROMPT.md` (the next task, ready to paste).
 
 ## What it is
@@ -243,15 +243,24 @@ Two parts talk over a websocket (`ws://127.0.0.1:8765`):
 5. **Automatic score** (0.12.2, PR #9, `extension/score.js`): starts at
    0-0, each serve gives the previous point to the serving side (Near/Far,
    from `_serve_origin` in the tracker), with +/-, Set score and Swap sides
-   saved per video by video time. Shows "?" when a serve side is unclear, a
-   point may be missed or video wasn't tracked. Known problems:
-   - Rallies only turns it to "?" after the first skip (skipped time counts
-     as untracked). Next Codex task.
-   - 60 of 153 serves on the 19 clips have no clear side; 20 checked clear
-     sides were all right (`serve_score_report.md`).
+   saved per video by video time. Since 0.12.4 the numbers always show; a
+   "?" after them (with the reason under it) flags a point it may have got
+   wrong, until the viewer fixes it with +/−, Set score or "Score is right".
+   (0.12.2 hid the numbers instead, which Chris found unusable: "? ?" after
+   every point.)
+   - The first touch after a serve (`serve_side` event) confirms the serve
+     side, fills in an unclear one (counted, with a "?"), or contradicts it
+     (point not counted, "?"). On the 19 clips it agreed with a clear serve
+     start 70 times in 82, so it is only a hint.
+   - Rallies only keeps the score through a skip only when scout frames came
+     at most 0.6 s apart (0.12.3).
 6. **Court-corner snapping** (0.12.2, PR #8, `vbtracer/court_snap.py`):
    moves a click at most 12 px to a painted-line intersection, previews it,
-   and offers "Use original clicks". Synthetic: line error 27 → 2.6 px,
+   and offers "Use original clicks". Since 0.12.4 the check screen draws on
+   its own layer above the player (Chris saw no yellow lines on YouTube) and
+   every corner can be dragged with the magnifier or nudged with the arrow
+   keys; the helper redraws the court after each change
+   (`browser_court_drag.mjs`). Synthetic: line error 27 → 2.6 px,
    serve speed error 11% → 5%. On three real 640 px stills it found nothing
    clean and kept the clicks. Unproven on real frames.
 7. Ideas:

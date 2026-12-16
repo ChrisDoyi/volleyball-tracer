@@ -1,0 +1,217 @@
+# Volleyball Tracer: handoff notes
+
+Status as of 0.12.0 (2026-12-16). Read this first, then `README.md` (user-facing
+features and setup) and `CODEX_PROMPT.md` (the next task, ready to paste).
+
+## What it is
+
+A training tool for Chris: thin, fading ball-path tracers drawn over YouTube
+volleyball video in Chrome, with stats (air time, ball speed, set height, rally
+cards, clips, CSV). Footage is almost always a **fixed camera behind the end
+line**, indoors, 30 or 60 fps, from rec, club and pro games.
+
+Two parts talk over a websocket (`ws://127.0.0.1:8765`):
+
+- `extension/`: a Chrome MV3 extension.
+  - `content.js` grabs frames from the YouTube `<video>`, sends them to the
+    helper, draws what comes back, and runs the UI. That covers the HUD
+    buttons, side panel, net and court marking, rally cards, clips, rallies-only
+    and the keys.
+  - `background.js` relays the websocket. `popup.*` holds the settings.
+  - `colors.js` holds the palette, legend groups and defaults.
+  - The extension reloads itself when the helper reports a newer extension
+    version (`ext_version` in the hello message).
+- `companion/vbtracer/`: the Python helper.
+  - `server.py`: websocket `Session` (`configure`, `process`, `scout`,
+    `set_court`). The hello message carries `detector`: "model" or "motion".
+  - `detectors.py`:
+    - `YoloDetector` runs the third-party VolleyVision volleyball model.
+      `--model volleyball` downloads it. It runs on MPS on the Mac and CUDA on
+      the PC.
+    - `MotionDetector` is a basic fallback that misses most real balls.
+  - `tracker.py`: `Tracker.update(t, candidates)` turns detections into
+    events. It handles segments and flights, touches, labels, net crossings,
+    rally start, end and resume, set height, and speed.
+  - `court.py`: court calibration from 4 clicked corners, plus the 3D flight
+    fit (gravity and quadratic drag, Levenberg–Marquardt, start pinned to the
+    previous flight's end). Also `trusted()` and `summary()`, which give the
+    court lines drawn back over the video.
+  - `netfind.py`: auto net finder, trained ranker, and gym fingerprints for
+    remembered gyms.
+  - `render.py`: palette for rendered output.
+
+### Event protocol (helper to extension, in `result.events`)
+
+- `segment_start`, `point`, `segment_end` (`reason`: touch, net, lost, dead,
+  out, floor; `air_time` on touches), `label`, `trim`, `drop`.
+- `net_cross`, `height` (metres above tape), `rally_end` (`why`),
+  `rally_resume`.
+- `speed`: `kmh`, `sd`, `p0`. Only sent from the 3D fit with the court marked.
+  The extension ignores speeds without `sd`.
+- `floor`: with the court marked, the ball came down onto the floor. The
+  extension stops counting touches for that rally there.
+- `airborne`: only in scout mode, during 8x rallies-only, meaning a ball is
+  flying above the tape.
+- Other replies: `court_result` (camera summary and court lines),
+  `net_result`, `net_sig`.
+
+## Key design decisions
+
+- **Speed needs the marked court.** From one camera the depth scale is
+  ambiguous. The size-based speeds were 10–160 km/h on one club video, so they
+  were removed.
+  - With 4 far-half corners the camera's focal length, pose and position are
+    exact.
+  - Each flight is fitted in 3D, and only speeds whose uncertainty is at most
+    12% + 0.3 m/s are shown.
+  - The detector's box-size bias is learned from fitted flights
+    (`court_size_logs`). Small (far) balls' sizes are trusted less.
+- **Colours** (Chris's request): serve yellow `#FFD166`, set lavender
+  `#C8A2FF` (it started as a setting tool), and every other touch one colour,
+  `#06D6A0`. Labels from touch order are often off by one, so only serve and
+  set get their own colour.
+  - With the court marked, sets and attacks are relabelled from their 3D path
+    (`Tracker._court_physics`), which also resets the side count.
+- **Pre-analyze was removed in 0.12.** The browser must play the video to hand
+  over frames, and YouTube drops quality above 2x, so a 10-minute video still
+  took 5–10 minutes. The cache-playback code in `content.js` is unreachable but
+  still there (removing it is the next task).
+- **Rallies only:**
+  - After a point ends, it waits 2.5 s with no ball, then plays at 8x. Frames
+    are sent with `scout: true`, so the tracker is not fed and the helper only
+    looks for a moving ball above the tape on 2 frames running.
+  - It then seeks back 2.5 s and plays at 1x, telling the helper to wait for a
+    serve.
+  - If no flight comes within 6 s, it skips on.
+  - A ball back within 6 s of the end counts as the same point (no jump).
+- **Keys:** `]` `[` rallies, `R` slow replay, `G` rallies only, `T` tracers,
+  `H` side panel.
+
+## Chris's setup
+
+- **Mac** (MacBook Air, Apple Silicon). Testing is Mac-first.
+  - There are several unpacked copies in `~/Downloads`: `volleyball-tracer`,
+    `volleyball-tracer 2` … `5`. **`~/Downloads/volleyball-tracer 4` is the
+    active one.** Its `companion/.venv` runs Python 3.15.
+  - Chrome's unpacked extension is very likely that folder's `extension/`;
+    check chrome://extensions → Volleyball Tracer → the path under "Source".
+  - Start or update it in Terminal:
+
+    ```
+    cd ~/Downloads/"volleyball-tracer 4"/companion && bash start_helper_mac.sh
+    ```
+
+    The script installs the newest `~/Downloads/volleyball-tracer-prototype*.zip`
+    if it is newer than `.updated`, then starts with `--model volleyball`.
+  - To update: download the new zip to Downloads, Ctrl+C the helper, and run
+    the command again. The extension reloads itself.
+  - Pitfall seen before: the helper left running on an old version. If no
+    tracers appear, restart it. The pill says "basic detector" if the AI model
+    isn't loaded.
+- **PC** (RTX 3080, Ryzen 9950X3D, Windows).
+  - Folder: `C:\Users\Chris\Desktop\Claude Volleyball Tracker`.
+  - Start it with `companion\start_helper_windows.bat` (runs
+    `tools/start_windows.ps1`). It installs the newest
+    `%USERPROFILE%\Downloads\volleyball-tracer-prototype*.zip` the same way,
+    sets up CUDA PyTorch, and uses full 1280 px frames on CUDA.
+  - Mac-to-PC: run `start_helper_windows.bat --lan` and set
+    `ws://<PC>:8765` in the popup.
+- The repo `ChrisDoyi/volleyball-tracer` is private.
+  - Release artifacts are built with
+    `git archive --format=zip --prefix=volleyball-tracer/ -o volleyball-tracer-prototype.zip HEAD`.
+  - The model weights are not in git; the helper downloads them.
+  - Commit author must be `ChrisDoyi <107819380+ChrisDoyi@users.noreply.github.com>`.
+    `chris@users.noreply.github.com` belongs to a stranger and was rewritten
+    out of history.
+- **Constraint:** the third-party VolleyVision `.pt` model only runs on Chris's
+  machines. Analysing its saved output (the `test-data` branch) is fine.
+
+## Chris's preferences
+
+- Accuracy over gimmicks. "If you can't measure it accurately it's not worth
+  having": a number is hidden rather than shown wrong.
+- A finished tool, not a prototype: simple UI, sensible defaults, plain-language
+  status messages.
+- Thin tracers that fade quickly. Set colour lavender.
+- Rallies-only fast (8x) and independent from what is hidden.
+- Use Codex for heavy lifting, then have Claude review.
+
+## Test data and evals
+
+- Unit and simulation tests: `cd companion && python -m pytest -q`. **51 pass**
+  at 0.12.0, in about 30 s.
+  - `test_endview.py`: synthetic end-line rallies with labels, rally ends,
+    resume, speed and floor.
+  - `test_court.py`: calibration, 3D fits and the helper's court message.
+  - `test_scout.py`: 8x scouting.
+  - `test_netfind.py`, `test_tracker.py`.
+  - `tools/synthetic.py` holds the synthetic cameras and rallies (`DEFAULT_CAM`
+    at 5 m up and 8 m behind the end line, `LOW_CAM` on a tripod).
+- **Real detections:** the `test-data` branch, `data/clip1..clip19`.
+  - Each clip has `dets_1280.json.gz`: every VolleyVision candidate per frame
+    at 1280 px.
+  - `NOTES.md` has the gym, ball, camera and the net marked by eye.
+  - `frames/t_SSS.S.jpg` are stills every 2 s.
+  - There is no hand-labelled touch ground truth yet.
+- `companion/tools/eval/`:
+  - `replay_real.py`: replays real detections through the tracker. Run with
+    `VB_TESTDATA=<test-data>/data VBRES=1280 python replay_real.py clip14`.
+  - `rally_flights.py`: lists every flight per rally (for checking touch
+    counts and labels).
+  - `make_court_video.py`: synthetic court video plus truth. `speed_replay.py`
+    compares speeds with that truth.
+    - Latest, 30 fps processing: **20/22 flights shown, median error 2.5%,
+      worst 9.5%**.
+    - The two hidden ones are a 0.22 s blocked attack (7 sightings) and its
+      chained follower.
+    - Serve +3% to +9%, attacks +5%, sets about 1%.
+  - `whiteball_helper.py`: helper with a colour-threshold detector for
+    synthetic video.
+  - `range_server.py`: a static server with byte ranges. Chrome needs these to
+    seek; Python's `http.server` can't, which looks like a jump back to 0:00.
+  - `browser_rallies_only.mjs`: puppeteer test.
+    - It covers Mark court, rallies only at 8x (10 s of dead time skipped in
+      about 1.5 s, landing just before the serve), the speeds panel and the
+      H key.
+    - Setup: a copy of `extension/` with `http://localhost:8000/*` added to
+      `content_scripts.matches`, `google-chrome` and `puppeteer-core`.
+- Other numbers, from earlier work:
+  - Rewind fix (0.11.4): jump-backs for a ball back within 6 s of a point end
+    went from 53 to 0 over 19 clips.
+  - Remembered gyms: 55/57 same-spot matches, 0 false matches over 19 gyms.
+  - Net ranker: right height on 24/57 frames of unseen gyms (was 13).
+
+## Open issues and ideas (most important first)
+
+1. **Speeds on real footage are unverified.**
+   - Simulation looks good, but nobody has yet marked a court on a real game
+     and compared it against TV radar. VNL broadcasts show serve speed, so the
+     check is to mark the court on a VNL video, then compare 10+ serves.
+   - Real corner clicks are the main error source: 2 px of click error gives
+     about 2.5% error in the focal length. Gyms with several sports' lines
+     (clip14 has basketball and badminton lines) make corners hard to pick.
+   - Idea: snap clicks to the nearest detected line intersection (OpenCV in
+     the helper).
+2. **Touch counts are 1–2 too high on real games** (Chris).
+   - With the court marked, a floor contact now ends the count. Without it,
+     there is no fix yet.
+   - Suspects:
+     - very short "touches" (0.17–0.2 s, about 6 sightings) mid-rally; clip14
+       has several, e.g. 66.13, 102.30 and 145.93 s;
+     - bounces and catches after a kill;
+     - a toss-back counted before `rally_end` fires (2 s after the ball is
+       lost).
+   - Without hand-labelled ground truth, any rule change is a guess. Label a
+     few rallies first.
+3. **Labels without the court marked follow touch order**, so one extra touch
+   shifts every later label. Physics labels exist only with the court marked.
+4. The unreachable pre-analyze code in `content.js` (`startAnalysis`,
+   `analysisFrame`, `completeAnalysis`, the cache store, `skipCachedDeadTime`,
+   `cachedRallyEvents`, `serializeCache` and `deserializeCache`) should be
+   deleted.
+5. 8x scouting can stop on a ball tossed back over the net. It resumes after
+   6 s at 1x. It could be tuned on real footage.
+6. Ideas:
+   - landing spots on a court map (the 3D fit already knows them);
+   - serve speed distribution per player or side;
+   - a court-marking snap and auto-suggest feature.

@@ -45,6 +45,8 @@
   let lastLiveFlight = null; // start of the latest flight the live tracker sent
   let waitForServe = false; // after skipping to just before a serve, the helper waits for it
   let recording = null; // a rally clip being saved
+  let clipBox = null; // "save this rally" dialog: start, end, tracers or raw
+  let clipPlan = null; // { r, list, from, until, previewUntil }
   let cardEl = null; // end-of-rally summary card
   let lastDrawT = null; // video time at the previous frame (to notice rallies ending in pre-analyzed playback)
   let live = newStore();
@@ -297,6 +299,12 @@
         case "segment_end": {
           const s = store.segments.get(id);
           if (s) s.end = ev.t;
+          {
+            // When the ball was last seen in this rally (clips end just after).
+            const list = store === live ? rallyLog : store.rallies;
+            const r = [...list].reverse().find((x) => x.t <= ev.t + 0.05);
+            if (r && !r.closed && ev.t > (r.lastBall || 0)) r.lastBall = ev.t;
+          }
           if (ev.reason === "touch" && ev.air_time != null) {
             const kmh = s ? plausibleKmh(ev.label, store.speeds.get(s.flight)) : undefined;
             noteSpeed(ev.label, kmh);
@@ -495,6 +503,7 @@
     }
     ff = null;
     stopChoosing();
+    closeClipBox();
     for (const n of [canvas, hud, side, cover, netAsk, cardEl]) n && n.remove();
     video = canvas = ctx = hud = side = statusEl = cover = netAsk = cardEl = skipBtn = null;
     netAskText = netYesBtn = netNoBtn = null;
@@ -1251,6 +1260,7 @@
     if (!video || !canvas) return;
     checkReplay();
     checkRecording();
+    checkClipPreview();
     checkFastForward();
     if (settings.skipDead && !analyzing && !recording && !replay && !video.paused && inCache(video.currentTime)) skipCachedDeadTime();
     const r = contentRect();
@@ -1408,6 +1418,10 @@
     } else if (protectedVideo) {
       dot = "bad";
       text = "This video is protected; can't trace it";
+    } else if (recording && recording.started) {
+      dot = "bad";
+      const left = Math.max(0, recording.until - (video ? video.currentTime : 0));
+      text = `Recording rally clip${recording.raw ? " (raw)" : ""} · ${Math.ceil(left)} s left`;
     } else if (analyzing) {
       dot = "ok";
       text = "Analyzing…";
@@ -1739,21 +1753,169 @@
 
   // ------------------------------------------------------- save rally clips
   // Plays the rally and records the picture with the tracers drawn on it.
-  async function saveClip(r, list) {
-    if (recording || !video || analyzing) return;
+  // ------------------------------------------------------- rally clips
+  // A clip runs from just before the serve (the toss and run-up) to just
+  // after the ball was last seen, so the end of the point is in it but not
+  // the walk back. "⇩ clip" opens a small box to check and move both ends
+  // and to choose the clip with tracers or the plain video.
+  const CLIP_BEFORE = 2.5;
+  const CLIP_AFTER = 1.5;
+
+  function clipBounds(r, list) {
     const store = inCache(r.t) ? cache.store : live;
-    const end = rallyEnd(store, r, list);
-    const from = Math.max(0, r.t - 1.5);
-    const until = Math.min(end + 2, r.t + 90);
+    const next = list.find((x) => x.t > r.t + 0.5);
+    let last = Math.max(r.end, r.lastBall || 0);
+    for (const sg of store.segments.values()) {
+      if (sg.flight >= r.t - 0.05 && (!next || sg.flight < next.t - 0.05) && sg.end != null) last = Math.max(last, sg.end);
+    }
+    const from = Math.max(0, r.t - CLIP_BEFORE);
+    let until = last + CLIP_AFTER;
+    if (next) until = Math.min(until, next.t - CLIP_BEFORE);
+    until = Math.max(from + 2, Math.min(until, r.t + 90));
+    if (video && video.duration) until = Math.min(until, video.duration);
+    return { from, until };
+  }
+
+  function openClipBox(r, list) {
+    if (recording || !video || analyzing || !container) return;
+    closeClipBox();
+    stopFastForward();
+    const b = clipBounds(r, list);
+    clipPlan = { r, list, from: b.from, until: b.until, previewUntil: null };
+    clipBox = el("div", "vbt-clipbox");
+    for (const type of ["pointerdown", "pointerup", "mousedown", "mouseup", "click", "dblclick", "keydown"]) clipBox.addEventListener(type, (e) => e.stopPropagation());
+    const btn = (label, title, fn, cls = "vbt-btn") => {
+      const b = el("button", cls, label);
+      b.title = title;
+      b.addEventListener("click", (e) => {
+        e.stopPropagation();
+        e.preventDefault();
+        fn();
+      });
+      return b;
+    };
+    const title = el("div", "t");
+    const edge = (which) => {
+      const row = el("div", "rw");
+      const lab = el("span", "lab");
+      const nudge = (d) => () => moveClipEdge(which, d);
+      row.append(
+        lab,
+        btn("−1 s", "Earlier", nudge(-1), "vbt-btn sm"),
+        btn("−¼", "A little earlier", nudge(-0.25), "vbt-btn sm"),
+        btn("+¼", "A little later", nudge(0.25), "vbt-btn sm"),
+        btn("+1 s", "Later", nudge(1), "vbt-btn sm"),
+        btn("Here", `Set the ${which === "from" ? "start" : "end"} to where the video is now`, () => moveClipEdge(which, null), "vbt-btn sm")
+      );
+      row._lab = lab;
+      return row;
+    };
+    const rowS = edge("from");
+    const rowE = edge("until");
+    const acts = el("div", "rw acts");
+    acts.append(
+      btn("▶ Preview", "Play the clip from its start to its end", previewClip),
+      btn("Save with tracers", "Save the clip with the tracers drawn on it", () => startClipSave(false), "vbt-btn vbt-on"),
+      btn("Save raw", "Save the plain video, no tracers", () => startClipSave(true)),
+      btn("✕", "Close", closeClipBox, "vbt-btn sm")
+    );
+    clipBox.append(title, rowS, rowE, acts);
+    clipBox._render = () => {
+      const p = clipPlan;
+      if (!p) return;
+      title.textContent = `Rally at ${fmtTime(p.r.t)}: clip ${fmtClock(p.from)} to ${fmtClock(p.until)} (${(p.until - p.from).toFixed(1)} s)`;
+      rowS._lab.textContent = `Start ${fmtClock(p.from)}`;
+      rowE._lab.textContent = `End ${fmtClock(p.until)}`;
+    };
+    container.appendChild(clipBox);
+    clipBox._render();
+    // Show the first frame of the clip so the start can be checked at a glance.
+    showClipFrame(clipPlan.from);
+  }
+
+  function fmtClock(t) {
+    const m = Math.floor(t / 60);
+    const sec = t - m * 60;
+    return `${m}:${sec < 10 ? "0" : ""}${sec.toFixed(1)}`;
+  }
+
+  function showClipFrame(t) {
+    if (!video) return;
+    if (replay) video.playbackRate = replay.rate;
+    replay = null;
+    if (clipPlan) clipPlan.previewUntil = null;
+    ownSeek = true;
+    video.pause();
+    video.currentTime = Math.max(0, t);
+  }
+
+  function moveClipEdge(which, d) {
+    const p = clipPlan;
+    if (!p || !video) return;
+    let t = d == null ? video.currentTime : p[which] + d;
+    t = Math.max(0, Math.min(video.duration || Infinity, t));
+    if (which === "from") p.from = Math.min(t, p.until - 1);
+    else p.until = Math.max(t, p.from + 1);
+    clipBox && clipBox._render();
+    if (d != null) showClipFrame(p[which]);
+  }
+
+  function previewClip() {
+    const p = clipPlan;
+    if (!p || !video) return;
+    showClipFrame(p.from);
+    p.previewUntil = p.until;
+    video.play().catch(() => {});
+  }
+
+  function checkClipPreview() {
+    const p = clipPlan;
+    if (p && p.previewUntil != null && video && video.currentTime >= p.previewUntil) {
+      p.previewUntil = null;
+      video.pause();
+    }
+  }
+
+  function closeClipBox() {
+    if (clipBox) clipBox.remove();
+    clipBox = null;
+    clipPlan = null;
+  }
+
+  function startClipSave(raw) {
+    const p = clipPlan;
+    if (!p) return;
+    closeClipBox();
+    saveClip(p.r, { from: p.from, until: p.until, raw });
+  }
+
+  async function saveClip(r, opts) {
+    if (recording || !video || analyzing) return;
+    const { from, until, raw } = opts;
     const w = Math.min(1280, video.videoWidth || 1280);
     const h = Math.round((w * (video.videoHeight || 720)) / (video.videoWidth || 1280));
     const rc = document.createElement("canvas");
     rc.width = w;
     rc.height = h;
-    const type = ["video/webm;codecs=vp9", "video/webm;codecs=vp8", "video/webm"].find((m) => MediaRecorder.isTypeSupported(m));
+    const stream = rc.captureStream(raw ? 60 : 30);
+    // The game's sound too, when the browser lets us have it.
+    let audio = [];
+    try {
+      if (video.captureStream) audio = video.captureStream().getAudioTracks();
+    } catch (_) {
+      audio = [];
+    }
+    for (const t of audio) stream.addTrack(t);
+    // MP4 (H.264) when Chrome can make it: it plays on a Mac, an iPhone and
+    // in Windows' own player. WebM otherwise.
+    const types = audio.length
+      ? ["video/mp4;codecs=avc1,mp4a.40.2", "video/mp4;codecs=avc1,opus", "video/webm;codecs=vp9,opus", "video/webm;codecs=vp8,opus", "video/webm"]
+      : ["video/mp4;codecs=avc1", "video/webm;codecs=vp9", "video/webm;codecs=vp8", "video/webm"];
+    const type = types.find((m) => MediaRecorder.isTypeSupported(m));
+    const ext = type && type.startsWith("video/mp4") ? "mp4" : "webm";
     let rec;
     try {
-      rec = new MediaRecorder(rc.captureStream(30), { mimeType: type, videoBitsPerSecond: 6e6 });
+      rec = new MediaRecorder(stream, { mimeType: type, videoBitsPerSecond: raw ? 8e6 : 6e6 });
     } catch (err) {
       flashStatus("This browser can't record clips", 3000);
       return;
@@ -1763,12 +1925,13 @@
     replay = null;
     const chunks = [];
     rec.ondataavailable = (e) => e.data.size && chunks.push(e.data);
-    recording = { rec, rc, rctx: rc.getContext("2d"), until, from, prevRate: video.playbackRate || 1, started: false };
+    recording = { rec, rc, rctx: rc.getContext("2d"), until, from, raw, audio, prevRate: video.playbackRate || 1, started: false };
     rec.onstop = () => {
-      const blob = new Blob(chunks, { type: "video/webm" });
+      for (const t of audio) t.stop();
+      const blob = new Blob(chunks, { type: ext === "mp4" ? "video/mp4" : "video/webm" });
       const a = document.createElement("a");
       a.href = URL.createObjectURL(blob);
-      a.download = `volleyball-rally-${videoKey()}-${fmtTime(r.t).replace(":", "m")}s.webm`;
+      a.download = `volleyball-rally-${videoKey()}-${fmtTime(r.t).replace(":", "m")}s${raw ? "-raw" : ""}.${ext}`;
       document.body.appendChild(a);
       a.click();
       setTimeout(() => {
@@ -1785,13 +1948,13 @@
     recording.started = true;
 
     hud.classList.add("vbt-attn");
-    statusEl.textContent = "● Recording rally clip…";
+    setStatus();
     video.play().catch(() => {});
   }
 
   function drawRecFrame(R) {
     R.rctx.drawImage(video, 0, 0, R.rc.width, R.rc.height);
-    if (canvas && canvas.width) R.rctx.drawImage(canvas, 0, 0, R.rc.width, R.rc.height);
+    if (!R.raw && canvas && canvas.width) R.rctx.drawImage(canvas, 0, 0, R.rc.width, R.rc.height);
   }
 
   function checkRecording() {
@@ -1915,12 +2078,12 @@
         const line = el("div", "row");
         line.append(el("span", "play", "▶"), document.createTextNode(`${fmtTime(r.t)} · ${r.touches} touch${r.touches === 1 ? "" : "es"}`));
         const save = el("span", "clip", "⇩ clip");
-        save.title = "Save this rally as a video with the tracers (plays it once while recording)";
+        save.title = "Save this rally as a video, with the tracers or raw (check the start and end first)";
         for (const type of ["pointerdown", "mousedown", "dblclick"]) save.addEventListener(type, (e) => e.stopPropagation());
         save.addEventListener("click", (e) => {
           e.stopPropagation();
           e.preventDefault();
-          saveClip(r, all);
+          openClipBox(r, all);
         });
         line.appendChild(save);
         side.appendChild(clickable(line, () => seekTo(r.t - 1.5), "Watch this rally"));

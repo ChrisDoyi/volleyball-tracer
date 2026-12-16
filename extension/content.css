@@ -239,3 +239,38 @@
 .vbt-side h4.fold:hover {
   opacity: 1;
 }
+.vbt-clipbox {
+  position: absolute;
+  left: 50%;
+  bottom: 64px;
+  transform: translateX(-50%);
+  z-index: 2002;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: rgba(0, 0, 0, 0.82);
+  color: #fff;
+  font: 13px/1.3 system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
+  pointer-events: auto;
+  white-space: nowrap;
+}
+.vbt-clipbox .t {
+  font-weight: 600;
+}
+.vbt-clipbox .rw {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+}
+.vbt-clipbox .lab {
+  min-width: 92px;
+  font-variant-numeric: tabular-nums;
+}
+.vbt-clipbox .acts {
+  margin-top: 4px;
+}
+.vbt-btn.sm {
+  padding: 2px 8px;
+}

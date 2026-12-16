@@ -96,9 +96,15 @@ It prints `Listening on ws://127.0.0.1:8765` when ready.
   mostly). Within about 0.3 m in tests.
 - **Rally card:** when a point ends, a small card sums it up: rally number,
   touches, length, the fastest touch and the highest set.
-- **Rallies:** click one to jump back to it, or **⇩ clip** to save it as a video
-  with the tracers drawn on (it plays the rally once while recording, then the
-  .webm file lands in your Downloads, ready to send to a teammate or coach).
+- **Rallies:** click one to jump back to it, or **⇩ clip** to save it as a
+  video. A box shows where the clip starts and ends: 2.5 s before the serve
+  (the toss and run-up) to 1.5 s after the ball was last seen. Move either end
+  with −1 s / −¼ / +¼ / +1 s (the video jumps there so you can see the frame),
+  or pause where you want it and click **Here**. **▶ Preview** plays just the
+  clip. Then **Save with tracers** or **Save raw** (the plain video, no
+  overlay, at full frame rate, with the game's sound). It plays the clip once
+  while recording, then an .mp4 lands in your Downloads (plays on a Mac,
+  iPhone and Windows; older Chrome makes .webm).
   **Replay last rally at ½ speed** rewinds to the start of the last rally and
   plays it in slow motion, then goes back to normal speed.
 - **Rallies only** (button at the top, or the G key): skips the time between

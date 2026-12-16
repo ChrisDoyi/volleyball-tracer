@@ -98,13 +98,61 @@ class YoloDetector:
         return out
 
 
+# Ready-made volleyball detector from the VolleyVision research project
+# (github.com/Shaamallow/VolleyVision, YOLOv8, no license stated: personal use).
+# Pinned to one commit and checked by hash so the file can't change underneath us.
+VOLLEYBALL_MODEL_URL = (
+    "https://raw.githubusercontent.com/Shaamallow/VolleyVision/"
+    "3c3406c7db21e86083ccbc505fd0e5cee4670cc5/models/yolov8_tracking/best.pt"
+)
+VOLLEYBALL_MODEL_SHA256 = "f324027f2853a293df386b6bb637f486d14eeacbaac1cd214b47ce6192d62d0b"
+
+
+def fetch_volleyball_model() -> str:
+    import hashlib
+    import os
+    import urllib.request
+
+    here = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    path = os.path.join(here, "models", "volleyvision_ball.pt")
+    if not os.path.exists(path):
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        print("Downloading the volleyball model (6 MB)...")
+        tmp = path + ".part"
+        urllib.request.urlretrieve(VOLLEYBALL_MODEL_URL, tmp)
+        os.replace(tmp, path)
+    digest = hashlib.sha256(open(path, "rb").read()).hexdigest()
+    if digest != VOLLEYBALL_MODEL_SHA256:
+        os.remove(path)
+        raise SystemExit("Volleyball model download didn't match the expected file; deleted it. Try again.")
+    return path
+
+
+def best_device():
+    try:
+        import torch
+
+        if torch.cuda.is_available():
+            return "cuda"
+        if getattr(torch.backends, "mps", None) and torch.backends.mps.is_available():
+            return "mps"
+    except ImportError:
+        pass
+    return "cpu"
+
+
 def make_detector(kind: str = "auto", model: str | None = None, device=None):
-    """auto = YOLO when a model file is given (and ultralytics is installed), else motion."""
+    """auto = YOLO when a model is given (and ultralytics is installed), else motion.
+
+    model="volleyball" downloads the ready-made volleyball detector.
+    """
     if kind == "motion" or (kind == "auto" and not model):
         return MotionDetector()
+    if model == "volleyball":
+        model = fetch_volleyball_model()
     try:
-        return YoloDetector(model or "yolo11n.pt", device=device)
+        return YoloDetector(model or "yolo11n.pt", device=device or best_device())
     except ImportError:
-        if kind == "yolo":
-            raise
+        if kind == "yolo" or model:
+            raise SystemExit("This needs the AI add-on: run  pip install ultralytics  (the start script does it for you).")
         return MotionDetector()

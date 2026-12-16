@@ -5,3 +5,4 @@ __pycache__/
 *.webm
 *.pt
 .pytest_cache/
+models/

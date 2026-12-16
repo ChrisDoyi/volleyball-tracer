@@ -59,9 +59,15 @@ It prints `Listening on ws://127.0.0.1:8765` when ready.
    (a channel that always films from the same place, a club's fixed camera)
    gets that net straight away, moved with the camera if it sits a little
    differently, with no question ("Same gym as an earlier video: net set ✓").
-   On the test clips it recognised the same camera spot 25 times out of 27
+   On the test clips it recognised the same camera spot 55 times out of 57
    (the two misses were a camera that pans) and never matched a different
-   gym. The last 12 gyms are kept; the popup has **Forget remembered gyms**. The net lets the tracer count touches per side, spot
+   gym (19 gyms).
+   **First guess:** which line is the net is decided by a small model trained
+   on nets marked by hand in 19 gyms (pro, club, school, rec drop-ins; floor,
+   chest-height and raised cameras). On gyms it wasn't trained on it puts the
+   line at the right height about twice as often as before (24 of 57 frames,
+   was 13), and pieces of the tape hidden behind players are joined up.
+   Retrain with `python companion/tools/train_netrank.py <test-data>/data --loco`. The last 12 gyms are kept; the popup has **Forget remembered gyms**. The net lets the tracer count touches per side, spot
    blocks, and fade tracers when the ball crosses. With a camera behind the
    end line (the net runs across the picture) it tells the sides apart by the
    ball's size: a ball the size it would be at the net is at the net, bigger

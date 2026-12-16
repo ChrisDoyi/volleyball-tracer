@@ -87,52 +87,14 @@ def detect_net(img_bgr: np.ndarray, debug: list | None = None, hints: list | Non
     h, w = img.shape[:2]
     mask = _bright_thin_mask(img)
 
-    # Tapes: long, within 35 degrees of horizontal (end and angled views).
-    lines = _merge(_segments(mask, 0.18 * w, lambda a: abs(a) < 35))
     gray = cv2.cvtColor(img, cv2.COLOR_BGR2GRAY)
-    edges = cv2.Canny(gray, 60, 160)
-    tex = _texture(gray)
     remembered = _check_hints(img, hints, w, h) if hints else None
-    cands = []
-    for top in lines:
-        tlen = math.hypot(top[2] - top[0], top[3] - top[1])
-        a1 = math.atan2(top[3] - top[1], top[2] - top[0])
-        for bot in lines:
-            if bot is top:
-                continue
-            blen = math.hypot(bot[2] - bot[0], bot[3] - bot[1])
-            lo, hi = max(top[0], bot[0]), min(top[2], bot[2])
-            if hi - lo < 0.5 * min(tlen, blen):
-                continue
-            mid = (lo + hi) / 2
-            gap = _y_at(bot, mid) - _y_at(top, mid)  # bottom tape lies below the top tape
-            # Either tape can be partly hidden, so compare with the longer one.
-            length = max(tlen, blen)
-            if not (0.05 * length < gap < 0.22 * length):
-                continue
-            # The two tapes are parallel in the picture: within a degree or two
-            # from behind the end line, a few more when seen from an angle.
-            a2 = math.atan2(bot[3] - bot[1], bot[2] - bot[0])
-            if abs(a1 - a2) > math.radians(max(2.5, 0.2 * abs(math.degrees(a1)))):
-                continue
-            mesh = _mesh(edges, top, bot, lo, hi)
-            if mesh < MIN_MESH:
-                continue  # plain floor between two court lines, not a net
-            ext = [min(top[0], bot[0]), 0, max(top[2], bot[2]), 0]
-            ext[1], ext[3] = _y_at(top, ext[0]), _y_at(top, ext[2])
-            score = length / w * (0.2 + min(mesh, 0.3)) * _aspect_fit(gap / length) * _placement(top, h) * _framing(ext, w, h)
-            if debug is not None:
-                debug.append((round(score, 3), "pair", [round(v / s, 3) for v, s in zip(ext, (w, h, w, h))], round(mesh, 2), round(gap / length, 3)))
-            cands.append((score, ext))
-        # The same line as the bottom tape, with the top tape lost against a
-        # bright wall behind it: the mesh above it still shows where the net is.
-        est = _top_from_mesh(tex, edges, top, tlen, h)
-        if est is not None:
-            line, mesh = est
-            score = 0.7 * tlen / w * (0.2 + min(mesh, 0.3)) * _placement(line, h) * _framing(line, w, h)
-            if debug is not None:
-                debug.append((round(score, 3), "mesh", [round(v / s, 3) for v, s in zip(line, (w, h, w, h))], round(mesh, 2), round(_y_at(top, w / 2) / h, 3)))
-            cands.append((score, line))
+    found = _candidates(img, gray, mask)
+    ranks = _rank(found, gray, w, h)
+    for c, r in zip(found, ranks):
+        if debug is not None:
+            debug.append((round(float(r), 3), c["kind"], [round(v / s, 3) for v, s in zip(c["line"], (w, h, w, h))], round(c["mesh"], 2), round(c["ratio"], 3)))
+    cands = [(float(r), c["line"]) for c, r in zip(found, ranks)]
 
     # The best few lines that are not the same line twice: when the best one
     # is wrong, the net is usually among the next two or three.
@@ -144,6 +106,7 @@ def detect_net(img_bgr: np.ndarray, debug: list | None = None, hints: list | Non
             break
 
     def ends(line):
+        line = _widen(line, [c["line"] for c in found], h)
         x1, x2 = _antenna_ends(mask, line, w, h) or (line[0], line[2])
         return [[x1 / w, _y_at(line, x1) / h], [x2 / w, _y_at(line, x2) / h]]
 
@@ -154,7 +117,10 @@ def detect_net(img_bgr: np.ndarray, debug: list | None = None, hints: list | Non
                 "confidence": round(ncc, 2), "alts": alts, "hint_id": hint_id}
     if picked:
         score, top = picked[0]
-        return {"net": ends(top), "method": "tape", "confidence": round(min(1.0, score * 3), 2),
+        # Confidence: how far ahead of the runner-up the winner is.
+        lead = score - picked[1][0] if len(picked) > 1 else 3.0
+        conf = 1 / (1 + math.exp(-lead)) if _rank_model() else min(1.0, score * 3)
+        return {"net": ends(top), "method": "tape", "confidence": round(conf, 2),
                 "alts": [ends(q) for _, q in picked[1:]]}
 
     # Side view (camera on the sideline): the net, its posts and the centre line
@@ -193,6 +159,185 @@ def detect_net(img_bgr: np.ndarray, debug: list | None = None, hints: list | Non
             "confidence": round(min(1.0, best_v[0]), 2),
         }
     return None
+
+
+def _candidates(img, gray, mask):
+    """Lines that could be the top tape, each with what was measured about it.
+
+    Two kinds: a pair of parallel bright lines (top and bottom tape) with mesh
+    between them, and a bright line with mesh above it (the bottom tape, when
+    the top one is lost against a bright wall): the top is where the mesh stops."""
+    h, w = gray.shape
+    # Tapes: long, within 35 degrees of horizontal (end and angled views).
+    lines = _merge(_segments(mask, 0.18 * w, lambda a: abs(a) < 35))
+    edges = cv2.Canny(gray, 60, 160)
+    tex = _texture(gray)
+    out = []
+    for top in lines:
+        tlen = math.hypot(top[2] - top[0], top[3] - top[1])
+        a1 = math.atan2(top[3] - top[1], top[2] - top[0])
+        for bot in lines:
+            if bot is top:
+                continue
+            blen = math.hypot(bot[2] - bot[0], bot[3] - bot[1])
+            lo, hi = max(top[0], bot[0]), min(top[2], bot[2])
+            if hi - lo < 0.5 * min(tlen, blen):
+                continue
+            mid = (lo + hi) / 2
+            gap = _y_at(bot, mid) - _y_at(top, mid)  # bottom tape lies below the top tape
+            # Either tape can be partly hidden, so compare with the longer one.
+            length = max(tlen, blen)
+            if not (0.05 * length < gap < 0.22 * length):
+                continue
+            # The two tapes are parallel in the picture: within a degree or two
+            # from behind the end line, a few more when seen from an angle.
+            a2 = math.atan2(bot[3] - bot[1], bot[2] - bot[0])
+            if abs(a1 - a2) > math.radians(max(2.5, 0.2 * abs(math.degrees(a1)))):
+                continue
+            mesh = _mesh(edges, top, bot, lo, hi)
+            if mesh < MIN_MESH:
+                continue  # plain floor between two court lines, not a net
+            ext = [min(top[0], bot[0]), 0, max(top[2], bot[2]), 0]
+            ext[1], ext[3] = _y_at(top, ext[0]), _y_at(top, ext[2])
+            score = length / w * (0.2 + min(mesh, 0.3)) * _aspect_fit(gap / length) * _placement(top, h) * _framing(ext, w, h)
+            out.append({"kind": "pair", "line": ext, "score": score, "mesh": mesh, "ratio": gap / length, "length": length})
+        # The same line as the bottom tape, with the top tape lost against a
+        # bright wall behind it: the mesh above it still shows where the net is.
+        est = _top_from_mesh(tex, edges, top, tlen, h)
+        if est is not None:
+            line, mesh = est
+            score = 0.7 * tlen / w * (0.2 + min(mesh, 0.3)) * _placement(line, h) * _framing(line, w, h)
+            gap = _y_at(top, w / 2) - _y_at(line, w / 2)
+            out.append({"kind": "mesh", "line": line, "score": score, "mesh": mesh, "ratio": gap / max(1.0, tlen), "length": tlen})
+    return out
+
+
+# ------------------------------------------------------------ ranking
+# Which candidate is the top tape is decided by a small model trained on
+# hand-marked nets from 19 gyms (tools/train_netrank.py writes
+# netrank_weights.json). Each candidate is described by the old hand-made
+# score, how level and long it is, whether a tape really runs along it, and
+# what the picture looks like across it: a strip from a net's height above
+# the line to two below, averaged along the line (brightness, fine texture
+# such as mesh, thin bright stripes such as tapes).
+PROFILE_K = np.arange(-20, 40)  # offsets across the line, in 1/20 of a net's height
+PROFILE_BIN = 4
+_RANK = None
+
+
+def _rank_model():
+    global _RANK
+    if _RANK is None:
+        import json
+        import os
+        try:
+            with open(os.path.join(os.path.dirname(__file__), "netrank_weights.json")) as f:
+                m = json.load(f)
+            _RANK = (np.array(m["w"]), np.array(m["mu"]), np.array(m["sd"]))
+        except (OSError, ValueError, KeyError):
+            _RANK = False
+    return _RANK
+
+
+def _band(img, line, d0, d1, w, step=2.0):
+    """Mean of img over a strip running along the line, d0..d1 px below it."""
+    h = img.shape[0]
+    xs = np.arange(max(0.0, line[0]), min(w - 1.0, line[2]), step)
+    if len(xs) < 5:
+        return 0.0
+    xi = xs.astype(int)
+    base = line[1] + (line[3] - line[1]) * (xs - line[0]) / max(1e-6, line[2] - line[0])
+    vals = []
+    for d in range(int(round(d0)), int(round(d1)) + 1):
+        yi = np.round(base + d).astype(int)
+        ok = (yi >= 0) & (yi < h)
+        if ok.any():
+            vals.append(float(img[yi[ok], xi[ok]].mean()))
+    return float(np.mean(vals)) if vals else 0.0
+
+
+def rank_features(cands, gray, w, h):
+    """One row of numbers per candidate, for the ranking model."""
+    tex = _texture(gray)
+    th = cv2.morphologyEx(gray, cv2.MORPH_TOPHAT, cv2.getStructuringElement(cv2.MORPH_RECT, (1, 9))).astype(np.float32)
+    edges = cv2.Canny(gray, 60, 160).astype(np.float32) / 255
+    grayf = gray.astype(np.float32)
+    rows = []
+    for c in cands:
+        l = c["line"]
+        L = l[2] - l[0]
+        g = NET_ASPECT * L
+        ym = (l[1] + l[3]) / 2 / h
+        tilt = abs(math.degrees(math.atan2(l[3] - l[1], L)))
+        base = [
+            math.log(c["score"] + 1e-4),
+            _band(tex, l, 1.2 * g, 1.8 * g, w),
+            min(tilt, 10.0),
+            (ym - 0.4) ** 2,
+            _band(edges, l, -0.6 * g, -0.1 * g, w),
+            _tape_support(th, l, w),
+            float(c["kind"] == "mesh"),
+            L / w,
+            _band(edges, l, 0.15 * g, 0.85 * g, w),
+            _band(grayf / 255, l, 0.15 * g, 0.85 * g, w),
+        ]
+        xs = np.arange(max(0.0, l[0]), min(w - 1.0, l[2]), 3.0)
+        P = np.zeros((3, len(PROFILE_K)))
+        if len(xs) >= 3:
+            xi = xs.astype(int)
+            yl = l[1] + (l[3] - l[1]) * (xs - l[0]) / max(1e-6, L)
+            for j, k in enumerate(PROFILE_K):
+                yi = np.round(yl + k * g / 20).astype(int)
+                ok = (yi >= 0) & (yi < h)
+                if ok.sum() < 3:
+                    continue
+                P[0, j] = grayf[yi[ok], xi[ok]].mean()
+                P[1, j] = tex[yi[ok], xi[ok]].mean()
+                P[2, j] = th[yi[ok], xi[ok]].mean()
+        P[0] = (P[0] - P[0].mean()) / (P[0].std() + 1e-6)
+        P[2] = P[2] / (P[2].max() + 1e-6)
+        prof = P.reshape(3, -1, PROFILE_BIN).mean(2).ravel()
+        rows.append(base + list(prof))
+    return np.array(rows, dtype=np.float64).reshape(len(cands), -1)
+
+
+def _tape_support(th, line, w, reach=2):
+    """Share of the line's length with a thin bright stripe right on it."""
+    h = th.shape[0]
+    xs = np.arange(max(0.0, line[0]), min(w - 1.0, line[2]), 3.0)
+    if len(xs) < 5:
+        return 0.0
+    hits = 0
+    for x in xs:
+        yc = int(round(_y_at(line, x)))
+        lo, hi = max(0, yc - reach), min(h, yc + reach + 1)
+        if hi > lo and th[lo:hi, int(x)].max() > 15:
+            hits += 1
+    return hits / len(xs)
+
+
+def _rank(cands, gray, w, h):
+    """Candidates' scores from the model (the old score when it's missing)."""
+    m = _rank_model()
+    if not cands or not m:
+        return [c["score"] for c in cands]
+    wts, mu, sd = m
+    X = rank_features(cands, gray, w, h)
+    return list(((X - mu) / sd) @ wts)
+
+
+def _widen(line, others, h, tol=0.01):
+    """The tape is often found in pieces (a player or a post hides part of it
+    in the median frame): stretch the chosen line over every other piece
+    lying on it."""
+    x1, x2 = line[0], line[2]
+    slope = math.atan2(line[3] - line[1], line[2] - line[0])
+    for o in others:
+        if abs(math.atan2(o[3] - o[1], o[2] - o[0]) - slope) > math.radians(1.5):
+            continue
+        if abs(_y_at(line, o[0]) - o[1]) < tol * h and abs(_y_at(line, o[2]) - o[3]) < tol * h:
+            x1, x2 = min(x1, o[0]), max(x2, o[2])
+    return [x1, _y_at(line, x1), x2, _y_at(line, x2)]
 
 
 def _same_line(a, b, h):

@@ -22,8 +22,8 @@ It has two parts:
 You need Python 3.10 or newer ([python.org](https://www.python.org/downloads/)).
 
 - **Windows PC:** double-click `companion/start_helper_windows.bat`.
-- **Mac:** double-click `companion/start_helper_mac.command` (first time:
-  right-click > Open).
+- **Mac:** open Terminal, type `cd ` (with a space), drag the `companion`
+  folder into the window, press Enter, then run `bash start_helper_mac.sh`.
 
 The first run installs what it needs. Leave the window open while watching.
 It prints `Listening on ws://127.0.0.1:8765` when ready.
@@ -66,7 +66,7 @@ The default detector looks for small moving blobs and struggles on real
 broadcasts. For a trained volleyball detector, start the helper with:
 
 ```
-bash start_helper_mac.command --model volleyball        # Mac
+bash start_helper_mac.sh --model volleyball        # Mac
 start_helper_windows.bat --model volleyball             # Windows
 ```
 

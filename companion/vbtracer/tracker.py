@@ -105,8 +105,33 @@ class TrackerConfig:
     end_tape_margin: float = 0.05
     # A touch's side is trusted when it is this far from the net.
     end_touch_margin: float = 0.14
+    # A possible new flight survives this long without a sighting (missed frames).
+    tentative_gap: float = 0.12
+    # A suspected touch is no touch if old and new sightings fit one path
+    # (over this long) about as well as the old ones alone.
+    same_flight_window: float = 1.0
+    same_flight_ratio: float = 1.3
+    same_flight_rms: float = 0.008
+    # Sightings this close in time to a touch give the ball's distance there.
+    end_touch_window: float = 0.7
     # A touch this near the net, soon after an attack, is a block.
     end_block_margin: float = 0.2
+    # A ball that flies out of the top of the picture may stay out this long
+    # (high sets and free balls); when it comes back it continues the same
+    # flight, drawn as a new piece (no line across the gap, no touch).
+    top_margin: float = 0.12
+    top_exit_max: float = 2.5
+    reentry_tol: float = 0.15
+    # Dead ball (rolling, held, carried): no fall with gravity for this long
+    # ends the point, even though the ball is still in view.
+    dead_after: float = 1.0
+    # A ball picked up again mid-point (not from a touch we saw) is only drawn
+    # once it has fallen with gravity for this long, so a ball carried around
+    # after the point never shows.
+    prove_after: float = 0.45
+    # End-line view: anything this many times bigger than a ball at the net is
+    # nearer than the court (a ball carried past the camera).
+    end_max_size_ratio: float = 7.0
     # Gravity measured in ball diameters (9.81 m/s^2 / 0.21 m), for flights seen
     # in depth (end-line view), where picture paths bend with perspective.
     gravity_diameters: float = 46.7
@@ -123,14 +148,16 @@ class Segment:
     end_t: float | None = None
     end_reason: str | None = None  # "touch" | "net" | "lost"
     points: list = field(default_factory=list)  # (t, x, y, score, size) internal coords
+    part: float | None = None  # drawn as a separate piece (ball came back into view)
 
 
 class _Tentative:
-    __slots__ = ("points", "misses")
+    __slots__ = ("points", "misses", "old")
 
     def __init__(self, p):
         self.points = [p]
         self.misses = 0
+        self.old: list = []  # earlier sightings, trimmed off while confirming
 
 
 class Tracker:
@@ -176,6 +203,7 @@ class Tracker:
         # Points of the current flight, across segments split at the net: the
         # flight's path doesn't change when it crosses, so fit all of it.
         self.fpts: list[tuple] = []
+        self._reentry: list[tuple] = []
         self.tentatives: list[_Tentative] = []
         self.pending: list[tuple] = []
         self.last_seen_t: float | None = None
@@ -196,6 +224,9 @@ class Tracker:
         self.static_hist: deque = deque()  # (t, cells with a sighting), for the stillness filter
         self.hidden: set[int] = set()  # segments tracked while the ball is dead
         self.held: dict[int, list] = {}  # their events, released if one turns out to be a serve
+        self.unproven: set[int] = set()  # picked up mid-point, not yet seen falling with gravity
+        self.held_unproven: dict[int, list] = {}
+        self.dropped: set[int] = set()  # turned out to be a dead ball: never shown
 
     # ------------------------------------------------------------- utilities
     def _out(self, x: float, y: float):
@@ -289,7 +320,7 @@ class Tracker:
         """
         found = []
         for pts in (before, after):
-            line = self._q_line(pts, t, max_age=0.4)
+            line = self._q_line(pts, t, max_age=self.cfg.end_touch_window)
             if line is not None:
                 found.append((line[0], max(line[2], 0.01)))
         if not found:
@@ -492,31 +523,35 @@ class Tracker:
         return "set" if self.side_count == 2 else "attack"
 
     # ------------------------------------------------------------- segments
-    def _start_segment(self, t, label, first_points, flight_start_t, events, reason_new_rally=False):
+    def _start_segment(self, t, label, first_points, flight_start_t, events, reason_new_rally=False, part=None):
         seg = Segment(
             id=self.next_id,
             rally=self.rally,
             label=label,
             start_t=t,
             flight_start_t=flight_start_t,
+            part=part,
         )
         self.next_id += 1
         self.segments[seg.id] = seg
+        if self.current is not None and self.current.id in self.unproven:
+            self.unproven.add(seg.id)  # same ball, still not proven to be in the air
         if self.current is None or self.current.flight_start_t != flight_start_t:
             self.fpts = []
         self.current = seg
         if not self.in_play:
             self.hidden.add(seg.id)
-        events.append(
-            {
-                "type": "segment_start",
-                "seg": seg.id,
-                "label": label,
-                "t": t,
-                "rally": self.rally,
-                "flight": round(flight_start_t, 4),
-            }
-        )
+        ev = {
+            "type": "segment_start",
+            "seg": seg.id,
+            "label": label,
+            "t": t,
+            "rally": self.rally,
+            "flight": round(flight_start_t, 4),
+        }
+        if part is not None:
+            ev["part"] = round(part, 4)  # the overlay fits and draws each piece on its own
+        events.append(ev)
         for p in first_points:
             self._add_point(seg, p, events)
         return seg
@@ -559,12 +594,16 @@ class Tracker:
         self.last_t = t
 
         cands = sorted(candidates, key=lambda c: -c.score)[:30]
+        if self.end_net is not None and self.size_at_net:
+            biggest = cfg.end_max_size_ratio * self.size_at_net * self._size_scale()
+            cands = [c for c in cands if c.size <= biggest]
         cands = self._drop_static(t, cands)[: cfg.max_candidates]
         pts = [(t, c.x * cfg.aspect, c.y, c.score, c.size) for c in cands]
 
         # Lost the ball for too long?
         if self.current is not None and self.last_seen_t is not None:
-            if t - self.last_seen_t > cfg.lost_after:
+            limit = cfg.top_exit_max if self._out_top() else cfg.lost_after
+            if t - self.last_seen_t > limit:
                 for p in self.pending:  # flush pending deviations into the segment
                     self._add_point(self.current, p, events)
                 self.pending = []
@@ -583,12 +622,142 @@ class Tracker:
             self.in_play = False
             events.append({"type": "rally_end", "t": t})
 
+        if self.current is not None and self._dead_ball(t):
+            # Point over: the ball is rolling, held or carried around.
+            self.pending = []
+            self.coast = []
+            self._end_segment(self.current, self.fpts[-1][0], "dead", events)
+            self.current = None
+            self.tentatives = []
+            if self.in_play:
+                self.in_play = False
+                events.append({"type": "rally_end", "t": t})
+
         if self.current is not None:
-            if not self._update_track(t, pts, events) and self.current is not None:
+            if self._out_top():
+                if not self._wait_reentry(t, pts, events):
+                    self._coast_step(t, events)
+            elif not self._update_track(t, pts, events) and self.current is not None:
                 self._coast_step(t, events)
         else:
             self._update_tentatives(t, pts, events)
         return self._gate(events)
+
+    # ------------------------------------------------- out of the picture
+    def _out_top(self) -> bool:
+        """Did the ball just fly out of the top of the picture?"""
+        fp = self.fpts
+        if self.current is None or len(fp) < 3 or self.pending or self.last_t is None:
+            return False
+        last = fp[-1]
+        if last[2] > self.cfg.top_margin or self.last_t - last[0] < 0.07:
+            return False
+        a = fp[-min(4, len(fp))]
+        return last[2] < a[2]  # it was going up
+
+    def _wait_reentry(self, t, pts, events) -> bool:
+        """While the ball is out at the top: wait for it to come back down."""
+        cfg = self.cfg
+        last = self.fpts[-1]
+        near = [p for p in pts if p[2] < 0.35 and abs(p[1] - last[1]) < 0.6]
+        if not near:
+            return False
+        chain = getattr(self, "_reentry", [])
+        if chain and t - chain[-1][0] > 0.15:
+            chain = []
+        if chain:
+            prev = chain[-1]
+            p = min(near, key=lambda q: math.dist(q[1:3], prev[1:3]))
+            if math.dist(p[1:3], prev[1:3]) > cfg.max_speed * (t - prev[0]) + 0.02:
+                chain = [min(near, key=lambda q: q[2])]
+            else:
+                chain = chain + [p]
+        else:
+            chain = [min(near, key=lambda q: q[2])]
+        self._reentry = chain
+        if len(chain) >= 3 and self._smooth(chain, 2 * cfg.new_path_residual) and chain[-1][2] > chain[0][2]:
+            # Same flight, back in view: continue it as a new piece.
+            seg = self.current
+            self._end_segment(seg, last[0], "out", events)
+            self.coast = []
+            px, py = self._predict(self.fpts, chain[0][0])
+            if math.hypot(chain[0][1] - px, chain[0][2] - py) > cfg.reentry_tol:
+                self.fpts = []  # not where the flight was heading: fit it afresh
+            self._reentry = []
+            self._start_segment(chain[0][0], seg.label, chain, seg.flight_start_t, events, part=chain[0][0])
+        return True
+
+    def _fall(self, pts):
+        """How fast these points accelerate downwards, and what gravity is, in
+        the same units (ball diameters when sizes are known, else picture)."""
+        ts = np.array([p[0] for p in pts]) - pts[-1][0]
+        ys = np.array([p[2] for p in pts]) - 0.5
+        sized = [p for p in pts if len(p) > 4 and p[4] > 0]
+        if self.end_net is not None and len(sized) >= 0.8 * len(pts):
+            # In ball diameters (distance from size), where gravity is known.
+            tw = np.array([p[0] for p in sized]) - pts[-1][0]
+            w = np.polyval(np.polyfit(tw, 1.0 / np.array([p[4] for p in sized]), 1), ts)
+            if np.any(w <= 0):
+                return None
+            g = 2 * float(np.polyfit(ts, ys * w, 2)[0])
+            g_ref = float(np.median(self.gd_samples)) if len(self.gd_samples) >= 3 else self.cfg.gravity_diameters
+            return g, g_ref
+        return 2 * float(np.polyfit(ts, ys, 2)[0]), self._gravity()
+
+    def _dead_ball(self, t) -> bool:
+        """Is the tracked 'flight' really a ball rolling, held or carried around?
+
+        A ball in the air falls with gravity the whole time between touches; a
+        dead ball doesn't. Over the last second of one flight, measure how much
+        it accelerates downwards.
+        """
+        cfg = self.cfg
+        fp = self.fpts
+        if len(fp) < 8 or self.pending or t - fp[0][0] < cfg.dead_after:
+            return False
+        win = [p for p in fp if t - p[0] <= cfg.dead_after]
+        if len(win) < 8 or win[-1][0] - win[0][0] < 0.8 * cfg.dead_after:
+            return False
+        fall = self._fall(win)
+        return fall is not None and fall[0] < 0.3 * fall[1]
+
+    def _settle_unproven(self, out):
+        """Show a ball picked up mid-point once it falls like a ball in the air;
+        forget it if it turns out to be dead (rolling, held, carried)."""
+        cfg = self.cfg
+        cur = self.current
+        live = cur is not None and cur.id in self.unproven
+        groups: dict[float, list] = {}
+        for sid in self.unproven:
+            seg = self.segments.get(sid)
+            if seg is not None:
+                groups.setdefault(seg.flight_start_t, []).extend(seg.points)
+        verdict = {}
+        for flight, pts in groups.items():
+            pts.sort(key=lambda p: p[0])
+            verdict[flight] = None
+            if len(pts) >= 8 and pts[-1][0] - pts[0][0] >= cfg.prove_after:
+                fall = self._fall(pts)
+                if fall is not None and fall[0] >= 0.5 * fall[1]:
+                    verdict[flight] = True
+                elif not (live and flight == cur.flight_start_t):
+                    verdict[flight] = False  # ended without ever falling like a ball in the air
+        if True in verdict.values():
+            show = {f for f, v in verdict.items() if v is not False}
+        elif live:
+            return  # keep watching
+        else:
+            dead = any(self.segments[sid].end_reason == "dead" for sid in self.unproven if sid in self.segments)
+            show = set() if dead or False in verdict.values() else set(verdict)
+        for sid in sorted(self.unproven):
+            held = self.held_unproven.pop(sid, [])
+            seg = self.segments.get(sid)
+            if seg is not None and seg.flight_start_t in show:
+                out.extend(held)
+            else:
+                self.dropped.add(sid)
+        self.unproven.clear()
+        self.held_unproven.clear()
 
     def _drop_static(self, t, cands):
         """Leave out sightings that sit in the same spot frame after frame."""
@@ -618,8 +787,12 @@ class Tracker:
             sid = ev.get("seg")
             if sid is not None and sid in self.hidden:
                 self.held.setdefault(sid, []).append(ev)
+            elif sid is not None and sid in self.unproven:
+                self.held_unproven.setdefault(sid, []).append(ev)
             else:
                 out.append(ev)
+        if self.unproven:
+            self._settle_unproven(out)
         cur = self.current
         if not self.in_play and cur is not None and cur.id in self.hidden and self._serve_like(cur.flight_start_t):
             self._start_rally(cur.flight_start_t, out)
@@ -641,9 +814,19 @@ class Tracker:
         crossed = any(s.end_reason == "net" for s in segs)
         if self.net is not None:
             return crossed
-        # End-line view: a crossing seen from the ball's size, or (if sizes are
-        # missing or unclear) a long trip across the picture.
-        return crossed or math.dist(pts[0][1:3], pts[-1][1:3]) >= cfg.serve_min_travel
+        if crossed:
+            return True
+        # Crossing not seen: a long trip across the picture...
+        if math.dist(pts[0][1:3], pts[-1][1:3]) < cfg.serve_min_travel:
+            return False
+        sized = sum(1 for p in pts if len(p) > 4 and p[4] > 0)
+        if self.end_net is None or not self.size_at_net or sized < 0.7 * len(pts):
+            return True
+        # ...that falls with gravity (not a ball carried past the camera).
+        if dur < cfg.prove_after:
+            return False
+        fall = self._fall(pts)
+        return fall is not None and fall[0] >= 0.5 * fall[1]
 
     def _start_rally(self, flight: float, out: list[dict]):
         """A serve: show its flight from the start and drop everything else held."""
@@ -737,6 +920,16 @@ class Tracker:
             self.pending.pop(0)
         if len(self.pending) >= 3 and self._speed(self.pending) >= cfg.end_confirm_min_speed:
             self.last_seen_t = t  # a smooth, moving new path: the ball is still around
+            if len(self.pending) >= cfg.confirm_points and t - fp[-1][0] > cfg.lost_after:
+                # ...but not this ball: it was lost long ago and the new path
+                # doesn't lead back to it. Start a new flight from the new path.
+                end_t = max(fp[-1][0], self.coast[-1][0]) if self.coast else fp[-1][0]
+                self.coast = []
+                self._end_segment(seg, end_t, "lost", events)
+                tent = _Tentative(self.pending[0])
+                tent.points = list(self.pending)
+                self._confirm(tent, events)
+                return True
         if len(self.pending) >= cfg.touch_confirm:
             # A real touch sends the ball further and further from the old
             # flight; noise and fit wobble do not.
@@ -744,7 +937,14 @@ class Tracker:
             for q in self.pending:
                 qx, qy = self._predict(fp, q[0])
                 devs.append(math.hypot(q[1] - qx, q[2] - qy))
-            if devs[-1] > 2 * tol and devs[-1] > devs[0] * 1.3:
+            if devs[-1] > 2 * tol and devs[-1] > devs[0] * 1.3 and self._same_flight(fp, self.pending):
+                # The prediction was off (after a gap), but old and new sightings
+                # fit one path as well as the old ones alone: no touch.
+                for q in self.pending:
+                    self._add_point(seg, q, events)
+                self.pending = []
+                self.coast = []
+            elif devs[-1] > 2 * tol and devs[-1] > devs[0] * 1.3:
                 # The new path must start from the old one (traced backwards it
                 # meets the ball's path); otherwise these are false sightings.
                 _, miss = self._touch_contact()
@@ -803,6 +1003,38 @@ class Tracker:
             if np.max(np.abs(res)) > tol:
                 return False
         return True
+
+    def _path_rms(self, pts):
+        """How far the points sit from one thrown-ball path (rms, picture units)."""
+        if len(pts) < 8:
+            return None
+        ts = np.array([p[0] for p in pts]) - pts[-1][0]
+        xs = np.array([p[1] for p in pts])
+        ys = np.array([p[2] for p in pts])
+        sized = [p for p in pts if len(p) > 4 and p[4] > 0]
+        if self.end_net is not None and len(sized) >= 0.7 * len(pts):
+            # In real space (distance from size): straight across, gravity down.
+            cx = self.cfg.aspect / 2
+            tw = np.array([p[0] for p in sized]) - pts[-1][0]
+            w = np.polyval(np.polyfit(tw, 1.0 / np.array([p[4] for p in sized]), 1), ts)
+            if np.any(w <= 0):
+                return None
+            xh = np.polyval(np.polyfit(ts, (xs - cx) * w, 1), ts) / w + cx
+            yh = np.polyval(np.polyfit(ts, (ys - 0.5) * w, 2), ts) / w + 0.5
+        else:
+            xh = np.polyval(np.polyfit(ts, xs, 2), ts)
+            yh = np.polyval(np.polyfit(ts, ys, 2), ts)
+        return float(np.sqrt(np.mean((xs - xh) ** 2 + (ys - yh) ** 2)))
+
+    def _same_flight(self, fp, pending) -> bool:
+        """Do the new sightings continue the old flight (just badly predicted)?"""
+        cfg = self.cfg
+        old = [p for p in fp if pending[0][0] - p[0] <= cfg.same_flight_window]
+        before = self._path_rms(old)
+        both = self._path_rms(old + list(pending))
+        if before is None or both is None:
+            return False
+        return both <= cfg.same_flight_ratio * max(before, 1e-4) and both <= cfg.same_flight_rms
 
     def _touch_contact(self):
         """Where the new path (pending points traced backwards) meets the old one.
@@ -863,7 +1095,7 @@ class Tracker:
             self._relabel(seg, "free", events)
         self._end_segment(seg, t, "net", events)
         # Continue the same flight in a new segment so the first half can fade.
-        self._start_segment(t, seg.label, [p], seg.flight_start_t, events)
+        self._start_segment(t, seg.label, [p], seg.flight_start_t, events, part=seg.part)
         events.append({"type": "net_cross", "t": t})
 
     def _update_tentatives(self, t, pts, events):
@@ -891,7 +1123,7 @@ class Tracker:
                 used.add(best_i)
                 tent.points.append(pts[best_i])
                 tent.misses = 0
-        self.tentatives = [tt for tt in self.tentatives if tt.misses <= 2]
+        self.tentatives = [tt for tt in self.tentatives if tt.misses <= 2 or t - tt.points[-1][0] <= cfg.tentative_gap]
         for i, p in enumerate(pts):
             if i not in used:
                 self.tentatives.append(_Tentative(p))
@@ -903,7 +1135,7 @@ class Tracker:
             # Only the recent stretch counts (the picture path of a ball flying
             # towards or away from the camera bends with perspective).
             while len(tent.points) > cfg.confirm_points and tent.points[-1][0] - tent.points[0][0] > cfg.confirm_window:
-                tent.points.pop(0)
+                tent.old.append(tent.points.pop(0))
             if len(tent.points) < cfg.confirm_points:
                 continue
             a, b = tent.points[0], tent.points[-1]
@@ -916,12 +1148,29 @@ class Tracker:
             if max(scores) < cfg.start_score or sum(scores) / len(scores) < 0.5 * cfg.start_score:
                 continue
             if not self._ballistic(tent.points, cfg.confirm_residual):
-                tent.points.pop(0)  # drop the oldest point and keep trying
+                tent.old.append(tent.points.pop(0))  # drop the oldest point and keep trying
                 continue
             self._confirm(tent, events)
             break
 
+    def _backfill(self, tent):
+        """The flight was confirmed late (missed frames): take back the earlier
+        sightings that lie on its path, so its start is drawn too."""
+        cfg = self.cfg
+        pts = list(tent.points)
+        speed = self._speed(pts)
+        for p in reversed(tent.old[-40:]):
+            if pts[0][0] - p[0] > 0.25 or pts[0][0] <= p[0]:
+                break
+            px, py = self._predict(pts[: cfg.confirm_points * 2], p[0])
+            if math.hypot(p[1] - px, p[2] - py) > cfg.deviation + cfg.deviation_speed_factor * speed:
+                break
+            pts.insert(0, p)
+        tent.points = pts
+        tent.old = []
+
     def _confirm(self, tent, events):
+        self._backfill(tent)
         t0 = tent.points[0][0]
         if not self.in_play:
             # Dead ball: track it quietly; it is only shown if it turns out to be a serve.
@@ -941,7 +1190,9 @@ class Tracker:
         self.pending = []
         self.coast = []
         self.last_seen_t = tent.points[-1][0]
-        self._start_segment(t0, label, tent.points, t0, events)
+        seg = self._start_segment(t0, label, tent.points, t0, events)
+        if self.in_play:
+            self.unproven.add(seg.id)  # shown once it falls like a ball in the air
 
     # ----------------------------------------------------------------- stats
     def flights(self) -> list[dict]:
@@ -949,7 +1200,7 @@ class Tracker:
         out = []
         seen = set()
         for seg in sorted(self.segments.values(), key=lambda s: s.id):
-            if seg.id in self.hidden:
+            if seg.id in self.hidden or seg.id in self.dropped:
                 continue
             if seg.end_reason == "touch" and seg.flight_start_t not in seen:
                 seen.add(seg.flight_start_t)

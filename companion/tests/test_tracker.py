@@ -15,20 +15,22 @@ EXPECTED = [r[0] for r in RALLY]
 FPS = 60.0
 
 
-def run_points(net, noise=0.0, distractors=0, n_rallies=2, seed=1):
+def run_points(net, noise=0.0, distractors=0, n_rallies=2, seed=1, fps=FPS, hide=(), ball=True,
+               distractor_score=0.5, start_score=0.0):
     rng = np.random.default_rng(seed)
-    samples, touches, total = schedule(n_rallies, FPS)
-    by_frame = {int(round(t * FPS)): (x, y) for t, x, y in samples}
-    tr = Tracker(TrackerConfig(aspect=16 / 9), net=net)
+    samples, touches, total = schedule(n_rallies, fps)
+    by_frame = {int(round(t * fps)): (x, y) for t, x, y in samples}
+    tr = Tracker(TrackerConfig(aspect=16 / 9, start_score=start_score), net=net)
     events = []
-    for f in range(int(total * FPS)):
-        t = f / FPS
+    for f in range(int(total * fps)):
+        t = f / fps
         cands = []
-        if f in by_frame:
+        hidden = any(a <= t < b for a, b in hide)
+        if ball and f in by_frame and not hidden:
             x, y = by_frame[f]
             cands.append(Candidate(x + rng.normal(0, noise), y + rng.normal(0, noise), 0.9))
         for _ in range(distractors):
-            cands.append(Candidate(rng.uniform(0, 1), rng.uniform(0.6, 0.95), 0.5))
+            cands.append(Candidate(rng.uniform(0, 1), rng.uniform(0.6, 0.95), distractor_score))
         events += tr.update(t, cands)
     return tr, events, touches
 
@@ -61,7 +63,7 @@ def test_noisy_with_distractors():
 def test_air_times_match_truth():
     tr, events, touches = run_points(NET)
     flights = tr.flights()
-    truth = [d for _, _, _, d in RALLY][:-1]  # last flight ends by losing the ball, not a touch
+    truth = [round(d * FPS) / FPS for _, _, _, d in RALLY][:-1]  # last flight ends by losing the ball, not a touch
     got = [f["air_time"] for f in flights if f["rally"] == 1]
     assert len(got) == len(truth)
     for g, d in zip(got, truth):
@@ -72,3 +74,36 @@ def test_net_crossing_splits_segments():
     _, events, _ = run_points(NET, n_rallies=1)
     crossings = [e for e in events if e["type"] == "net_cross"]
     assert len(crossings) == 3  # serve + two attacks
+
+
+def test_works_at_30fps():
+    _, events, _ = run_points(NET, fps=30.0)
+    assert flight_labels(events) == EXPECTED * 2
+
+
+def test_coasts_on_gravity_path_while_hidden():
+    # Hide the ball for 0.3 s in the middle of the first receive (1.65 s to 2.65 s).
+    hide = [(2.0, 2.3)]
+    _, events, _ = run_points(NET, n_rallies=1, hide=hide)
+    assert flight_labels(events) == EXPECTED
+    pred = [e for e in events if e["type"] == "point" and e.get("pred")]
+    in_rally = [e for e in pred if e["t"] < 6.0]  # (it also coasts briefly after the rally ends)
+    assert in_rally and all(2.0 <= e["t"] < 2.3 for e in in_rally)
+    pred = in_rally
+    # Predicted points stay close to the true path.
+    samples, _, _ = schedule(1, FPS)
+    truth = {round(t, 4): (x, y) for t, x, y in samples}
+    for e in pred:
+        tx, ty = truth[round(e["t"], 4)]
+        assert abs(e["x"] - tx) < 0.02 and abs(e["y"] - ty) < 0.02
+
+
+def test_touch_while_hidden_is_found():
+    # Hide the ball around the set contact at 2.65 s.
+    _, events, _ = run_points(NET, n_rallies=1, hide=[(2.55, 2.75)])
+    assert flight_labels(events) == EXPECTED
+
+
+def test_no_lines_from_low_confidence_false_sightings():
+    _, events, _ = run_points(NET, ball=False, distractors=6, distractor_score=0.1, start_score=0.3)
+    assert not [e for e in events if e["type"] == "segment_start"]

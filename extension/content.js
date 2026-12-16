@@ -119,6 +119,10 @@
       seqTarget.delete(msg.seq);
       applyEvents(msg.events || [], store);
       if (analyzing && analyzing.done && inflight === 0) completeAnalysis();
+      else if (analyzing && analyzing.waiting && inflight <= 2) {
+        analyzing.waiting = false;
+        video.play().catch(() => {});
+      }
       setStatus();
     }
   }
@@ -154,6 +158,12 @@
               renderSide(true);
             }
           }
+          break;
+        }
+        case "trim": {
+          // The ball was touched while hidden: drop predicted path after the touch.
+          const s = store.segments.get(ev.seg);
+          if (s) s.pts = s.pts.filter((p) => p.t <= ev.t);
           break;
         }
         case "label": {
@@ -442,7 +452,11 @@
       const a = analyzing;
       if (!a || a.done || !video) return;
       if (video.ended || video.currentTime >= a.end - 0.05) analysisFrame(a.end);
-      else if (video.paused && !video.seeking) video.play().catch(() => {});
+      else if (video.paused && !video.seeking && !a.waiting) video.play().catch(() => {});
+      else if (a.waiting && inflight <= 2) {
+        a.waiting = false;
+        video.play().catch(() => {});
+      }
     }, 500);
     sendConfig();
     send({ type: "reset" });
@@ -462,16 +476,26 @@
       else setTimeout(() => analyzing === a && completeAnalysis(), 5000);
       return;
     }
-    // Play as fast as the helper app keeps up: speed up when it is idle,
-    // slow down when frames queue.
+    // Scan as fast as possible without ever skipping frames: every gap in
+    // the frames makes the tracer lose the ball.
     const nowMs = performance.now();
-    if (nowMs - a.lastAdjust > 300) {
-      if (inflight > 6) a.rate = Math.max(0.25, a.rate * 0.75);
-      else if (inflight <= 2) a.rate = Math.min(16, a.rate * 1.25);
+    const gap = a.prevT != null ? t - a.prevT : 0;
+    a.prevT = t;
+    if (gap > 1.7 / 30 && nowMs - a.lastAdjust > 150) {
+      // The browser is showing frames faster than we can grab them: slow down.
+      a.rate = Math.max(0.25, a.rate * 0.8);
+      video.playbackRate = a.rate;
+      a.lastAdjust = nowMs;
+    } else if (inflight <= 2 && gap <= 1.2 / 30 && nowMs - a.lastAdjust > 500) {
+      a.rate = Math.min(4, a.rate * 1.15);
       video.playbackRate = a.rate;
       a.lastAdjust = nowMs;
     }
-    if (inflight > 12) return; // drop rather than build a backlog
+    if (inflight >= 6) {
+      // Helper app is behind: pause until it catches up instead of dropping frames.
+      video.pause();
+      a.waiting = true;
+    }
     // 30 frames a second is plenty for tracing and doubles the scan speed of 60 fps video.
     if (a.lastT != null && t - a.lastT < 1 / 35) return;
     a.lastT = t;

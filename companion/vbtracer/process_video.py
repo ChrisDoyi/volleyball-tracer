@@ -37,7 +37,7 @@ def run(inp, out, detector="auto", model=None, device=None, net=None, width=640,
     writer = cv2.VideoWriter(out, cv2.VideoWriter_fourcc(*"mp4v"), fps, (W, H)) if out else None
 
     det = make_detector(detector, model, device)
-    tracker = Tracker(TrackerConfig(aspect=W / H), net=net)
+    tracker = Tracker(TrackerConfig(aspect=W / H, start_score=getattr(det, "start_score", 0.0)), net=net)
     overlay = Overlay(fade_seconds=fade)
     all_events = []
     small_h = int(round(width * H / W))

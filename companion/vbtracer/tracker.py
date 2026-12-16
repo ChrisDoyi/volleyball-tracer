@@ -48,7 +48,7 @@ class TrackerConfig:
     # Gap (seconds) without the ball that starts a new rally.
     rally_gap: float = 2.0
     # Points a tentative track needs before it is accepted as the ball.
-    confirm_points: int = 5
+    confirm_points: int = 6
     confirm_residual: float = 0.01
     # Minimum travel (frame heights) of a tentative track (rejects still blobs).
     confirm_min_travel: float = 0.03
@@ -56,6 +56,18 @@ class TrackerConfig:
     max_candidates: int = 12
     # A touch this soon after a net crossing, near the net, is a block.
     block_window: float = 0.35
+    # Typical image-space gravity (frame heights / s^2) until learned from real flights.
+    gravity_default: float = 1.2
+    # While the ball is hidden, keep drawing it on its gravity path for up to this long.
+    coast_max: float = 0.5
+    # A new track must include at least one sighting this confident (detector score).
+    start_score: float = 0.0
+    # ...and move at least this fast (frame heights / s), which rules out heads and lights.
+    confirm_min_speed: float = 0.25
+    # A free curvature fit needs this much flight time; shorter uses learned gravity.
+    free_fit_span: float = 0.35
+    # Max distance (frame heights) between a new path traced backwards and the old path.
+    touch_join: float = 0.05
     block_net_distance: float = 0.08
 
 
@@ -74,8 +86,8 @@ class Segment:
 class _Tentative:
     __slots__ = ("points", "misses")
 
-    def __init__(self, t: float, x: float, y: float):
-        self.points = [(t, x, y)]
+    def __init__(self, p):
+        self.points = [p]
         self.misses = 0
 
 
@@ -84,6 +96,7 @@ class Tracker:
         self.cfg = config or TrackerConfig()
         self.net = None
         self.set_net(net)
+        self.g_samples: list[float] = []
         self.reset()
 
     # ------------------------------------------------------------------ setup
@@ -109,6 +122,7 @@ class Tracker:
         self.last_cross_t: float | None = None
         self.crossed_since_touch = False
         self.prev_label: str | None = None
+        self.coast: list[tuple] = []  # predicted points while the ball is hidden
 
     # ------------------------------------------------------------- utilities
     def _out(self, x: float, y: float):
@@ -125,11 +139,18 @@ class Tracker:
         length = math.hypot(dx, dy) or 1e-9
         return abs(dx * (y - y1) - dy * (x - x1)) / length
 
-    def _predict(self, pts: list, t: float):
-        """Predict (x, y) at time t from recent points using a low-order fit.
+    def _gravity(self) -> float:
+        if self.g_samples:
+            return float(np.median(self.g_samples))
+        return self.cfg.gravity_default
 
-        Short or noisy windows use a straight line; curvature (gravity) is only
-        fitted once the window is long enough to estimate it reliably.
+    def _predict(self, pts: list, t: float):
+        """Predict (x, y) at time t from recent points.
+
+        x is fitted with a line (a curve over long flights, for perspective).
+        y follows gravity: over long windows its curvature is fitted freely,
+        over short ones the learned gravity is used, which keeps predictions
+        sensible from just a few points and while the ball is hidden.
         """
         cfg = self.cfg
         pts = pts[-cfg.fit_window:]
@@ -143,11 +164,26 @@ class Tracker:
         ys = np.array([p[2] for p in pts])
         dt = t - t_end
         span = -ts[0]
-        deg_y = 2 if (n >= 6 and span >= 0.18) else 1
         deg_x = 2 if (n >= 10 and span >= 0.4) else 1
         px = np.polyval(np.polyfit(ts, xs, deg_x), dt)
-        py = np.polyval(np.polyfit(ts, ys, deg_y), dt)
+        if n >= 8 and span >= cfg.free_fit_span:
+            py = np.polyval(np.polyfit(ts, ys, 2), dt)
+        else:
+            g = self._gravity()
+            c = np.polyfit(ts, ys - 0.5 * g * ts * ts, 1)
+            py = np.polyval(c, dt) + 0.5 * g * dt * dt
         return float(px), float(py)
+
+    def _learn_gravity(self, seg: Segment):
+        pts = seg.points
+        if len(pts) < 12 or pts[-1][0] - pts[0][0] < 0.4:
+            return
+        ts = np.array([p[0] for p in pts]) - pts[0][0]
+        ys = np.array([p[2] for p in pts])
+        g = 2 * float(np.polyfit(ts, ys, 2)[0])
+        if 0.2 < g < 6.0:
+            self.g_samples.append(g)
+            self.g_samples = self.g_samples[-20:]
 
     def _speed(self, pts: list) -> float:
         if len(pts) < 2:
@@ -228,6 +264,7 @@ class Tracker:
             return
         seg.end_t = t
         seg.end_reason = reason
+        self._learn_gravity(seg)
         ev = {"type": "segment_end", "seg": seg.id, "t": t, "reason": reason}
         if reason == "touch":
             ev["air_time"] = round(t - seg.flight_start_t, 3)
@@ -252,7 +289,7 @@ class Tracker:
         self.last_t = t
 
         cands = sorted(candidates, key=lambda c: -c.score)[: cfg.max_candidates]
-        pts = [(t, c.x * cfg.aspect, c.y) for c in cands]
+        pts = [(t, c.x * cfg.aspect, c.y, c.score) for c in cands]
 
         # Lost the ball for too long?
         if self.current is not None and self.last_seen_t is not None:
@@ -260,11 +297,14 @@ class Tracker:
                 for p in self.pending:  # flush pending deviations into the segment
                     self._add_point(self.current, p, events)
                 self.pending = []
-                self._end_segment(self.current, self.last_seen_t, "lost", events)
+                end_t = max(self.last_seen_t, self.coast[-1][0]) if self.coast else self.last_seen_t
+                self.coast = []
+                self._end_segment(self.current, end_t, "lost", events)
                 self.current = None
 
         if self.current is not None:
-            self._update_track(t, pts, events)
+            if not self._update_track(t, pts, events) and self.current is not None:
+                self._coast_step(t, events)
         else:
             self._update_tentatives(t, pts, events)
         return events
@@ -295,20 +335,20 @@ class Tracker:
                 if d < best_d:
                     best, best_d = p, d
         if best is None:
-            return
+            return False
 
-        # Net crossing between the last point and this one.
-        if self.net is not None:
-            if self._net_side(last[1], last[2]) != self._net_side(best[1], best[2]):
-                self._on_net_cross(t, best, events)
-                return
+        crosses = self.net is not None and self._net_side(last[1], last[2]) != self._net_side(best[1], best[2])
 
         if len(seg.points) < cfg.min_points_for_touch:
+            if crosses:
+                self._on_net_cross(t, best, events)
+                return True
             for p in self.pending:
                 self._add_point(seg, p, events)
             self.pending = []
             self._add_point(seg, best, events)
-            return
+            self.coast = []
+            return True
 
         px, py = self._predict(seg.points, t)
         dev = math.hypot(best[1] - px, best[2] - py)
@@ -316,8 +356,12 @@ class Tracker:
         if dev <= tol:
             # Back on the fitted flight: earlier deviations were noise.
             self.pending = []
+            if crosses:
+                self._on_net_cross(t, best, events)
+                return True
             self._add_point(seg, best, events)
-            return
+            self.coast = []
+            return True
 
         self.pending.append(best)
         # Deviating points must form a smooth new path from the contact point,
@@ -334,12 +378,49 @@ class Tracker:
                 qx, qy = self._predict(seg.points, q[0])
                 devs.append(math.hypot(q[1] - qx, q[2] - qy))
             if devs[-1] > 2 * tol and devs[-1] > devs[0] * 1.3:
-                self._on_touch(events)
+                # The new path must start from the old one (traced backwards it
+                # meets the ball's path); otherwise these are false sightings.
+                _, miss = self._touch_contact()
+                # The longer the ball was unseen around the touch, the less exactly
+                # we know where it happened, so allow more slack.
+                unseen = self.pending[0][0] - seg.points[-1][0]
+                if miss <= cfg.touch_join + 0.3 * unseen:
+                    self._on_touch(events)
+                else:
+                    self.pending.pop(0)
             elif len(self.pending) >= 3 * cfg.touch_confirm:
                 # Never diverged: same flight after all.
                 for q in self.pending:
                     self._add_point(seg, q, events)
                 self.pending = []
+                self.coast = []
+        return True
+
+    def _coast_step(self, t, events):
+        """Ball not seen this frame: keep it on its gravity path for a while."""
+        cfg = self.cfg
+        seg = self.current
+        if self.pending or len(seg.points) < cfg.min_points_for_touch:
+            return
+        if t - seg.points[-1][0] > cfg.coast_max:
+            return
+        x, y = self._predict(seg.points, t)
+        if y > 1.02:
+            return  # it has dropped out of the bottom of the picture (floor)
+        self.coast.append((t, x, y))
+        xo, yo = self._out(x, y)
+        events.append({"type": "point", "seg": seg.id, "t": t, "x": round(xo, 5), "y": round(yo, 5), "pred": 1})
+
+    def _ballistic(self, pts, tol) -> bool:
+        """Do the points fit a thrown-ball path (straight across, gravity down)?"""
+        ts = np.array([p[0] for p in pts]) - pts[0][0]
+        xs = np.array([p[1] for p in pts])
+        ys = np.array([p[2] for p in pts])
+        g = self._gravity()
+        rx = xs - np.polyval(np.polyfit(ts, xs, 1), ts)
+        yg = ys - 0.5 * g * ts * ts
+        ry = yg - np.polyval(np.polyfit(ts, yg, 1), ts)
+        return max(np.max(np.abs(rx)), np.max(np.abs(ry))) <= tol
 
     def _smooth(self, pts, tol) -> bool:
         if len(pts) < 3:
@@ -353,9 +434,27 @@ class Tracker:
                 return False
         return True
 
+    def _touch_contact(self):
+        """Where the new path (pending points traced backwards) meets the old one.
+
+        Without a gap that is the last seen point. If the ball was hidden, the
+        touch happened somewhere along the predicted (coasting) path.
+        """
+        options = self.current.points[-1:] + self.coast
+        best, best_d = options[0], 1e9
+        for c in options:
+            d = math.dist(c[1:3], self._predict(self.pending, c[0]))
+            if d < best_d:
+                best, best_d = c, d
+        return best, best_d
+
     def _on_touch(self, events):
         seg = self.current
         contact = seg.points[-1]
+        if self.coast:
+            contact, _ = self._touch_contact()
+            events.append({"type": "trim", "seg": seg.id, "t": contact[0]})
+            self.coast = []
         t_contact = contact[0]
         self._end_segment(seg, t_contact, "touch", events)
         label = self._label_for_touch(t_contact, contact[1], contact[2])
@@ -364,6 +463,13 @@ class Tracker:
         new_points = [contact] + self.pending
         self.pending = []
         self._start_segment(t_contact, label, new_points, t_contact, events)
+        if self.net is not None:
+            for a, b in zip(new_points, new_points[1:]):
+                if self._net_side(a[1], a[2]) != self._net_side(b[1], b[2]):
+                    self.last_cross_t = b[0]
+                    self.crossed_since_touch = True
+                    events.append({"type": "net_cross", "t": b[0]})
+                    break
 
     def _on_net_cross(self, t, p, events):
         # Deviating points just before the net (e.g. a hit right at the net)
@@ -374,6 +480,7 @@ class Tracker:
         for q in self.pending:
             self._add_point(seg, q, events)
         self.pending = []
+        self.coast = []
         self._add_point(seg, p, events)
         self.last_cross_t = t
         self.crossed_since_touch = True
@@ -415,7 +522,7 @@ class Tracker:
         self.tentatives = [tt for tt in self.tentatives if tt.misses <= 2]
         for i, p in enumerate(pts):
             if i not in used:
-                self.tentatives.append(_Tentative(*p))
+                self.tentatives.append(_Tentative(p))
         # Keep the list bounded.
         self.tentatives = self.tentatives[-40:]
 
@@ -423,9 +530,15 @@ class Tracker:
             if len(tent.points) < cfg.confirm_points:
                 continue
             a, b = tent.points[0], tent.points[-1]
-            if math.hypot(b[1] - a[1], b[2] - a[2]) < cfg.confirm_min_travel:
+            travel = math.hypot(b[1] - a[1], b[2] - a[2])
+            if travel < cfg.confirm_min_travel:
                 continue
-            if not self._smooth(tent.points, cfg.confirm_residual):
+            if b[0] > a[0] and travel / (b[0] - a[0]) < cfg.confirm_min_speed:
+                continue
+            scores = [p[3] for p in tent.points]
+            if max(scores) < cfg.start_score or sum(scores) / len(scores) < 0.5 * cfg.start_score:
+                continue
+            if not self._ballistic(tent.points, cfg.confirm_residual):
                 tent.points.pop(0)  # drop the oldest point and keep trying
                 continue
             self._confirm(tent, events)
@@ -444,6 +557,7 @@ class Tracker:
         self.prev_label = label
         self.tentatives = []
         self.pending = []
+        self.coast = []
         self.last_seen_t = tent.points[-1][0]
         self._start_segment(t0, label, tent.points, t0, events)
 

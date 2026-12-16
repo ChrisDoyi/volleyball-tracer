@@ -20,7 +20,7 @@ EXPECTED = [r[0] for r in END_RALLY]
 
 
 def run_end(fps=60.0, sizes=True, size_noise=0.0, bias=1.0, noise=0.0015, seed=1, n_rallies=2, low=False,
-            shift=0.0, extra=None):
+            shift=0.0, extra=None, hide=None):
     """shift: move the picture up (camera tilted down), so high balls leave the top.
     extra: function(fps) -> more (t, x, y, size) sightings (e.g. a ball carried around)."""
     rng = np.random.default_rng(seed)
@@ -29,6 +29,8 @@ def run_end(fps=60.0, sizes=True, size_noise=0.0, bias=1.0, noise=0.0015, seed=1
     if extra:
         samples = samples + extra(fps)
     samples = [(t, x, y - shift, sz) for t, x, y, sz in samples if 0 <= y - shift <= 1]
+    if hide:
+        samples = [s for s in samples if not hide[0] <= s[0] < hide[1]]
     by_frame = {int(round(t * fps)): (x, y, s) for t, x, y, s in samples}
     (a, b) = end_net(view.get("cam"))
     net = ((a[0], a[1] - shift), (b[0], b[1] - shift))
@@ -176,3 +178,12 @@ def test_ball_bouncing_on_the_floor_ends_the_point(fps):
     assert ends and ends[0] < 12.0  # without waiting for the ball to disappear
     # The bounces aren't touches: whatever was drawn of them is taken back.
     assert flight_labels(events) == EXPECTED * 2
+
+
+def test_rally_whose_serve_was_missed_is_still_shown():
+    # The second serve isn't seen at all (camera cut, ball hidden): the rally
+    # is picked up from the flights that follow.
+    tr, events = run_end(size_noise=0.07, extra=None, hide=(13.0, 14.6))
+    shown = [e for e in events if e["type"] == "segment_start" and 15.0 <= e["t"] <= 23.5]
+    assert len({e["flight"] for e in shown}) >= 6
+    assert [e for e in events if e["type"] == "rally_end" and e["t"] > 23.0]

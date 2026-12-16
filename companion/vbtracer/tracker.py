@@ -136,6 +136,10 @@ class TrackerConfig:
     # once it has fallen with gravity for this long, so a ball carried around
     # after the point never shows.
     prove_after: float = 0.45
+    # Serve missed: this many flights in a row (each starting within rally_like_gap
+    # of the last) that rise above the net tape mean a rally is going on.
+    rally_like_flights: int = 5
+    rally_like_gap: float = 0.8
     # End-line view: a ball that stays below the net tape (in the picture) in a
     # small patch for this long, with no big rise, is bouncing on the floor,
     # being dribbled or rolling: the point is over. Flights that started in that
@@ -628,7 +632,16 @@ class Tracker:
         if self.current is not None and self.last_seen_t is not None:
             limit = cfg.top_exit_max if self._out_top() else cfg.lost_after
             if t - self.last_seen_t > limit:
-                for p in self.pending:  # flush pending deviations into the segment
+                # Keep unconfirmed sightings that lie near the flight's path or
+                # form a path of their own; stray ones were something else
+                # (no line out to them).
+                fp = self.fpts
+                tol = 2 * (cfg.deviation + cfg.deviation_speed_factor * self._speed(fp))
+                # A smooth, moving new path (unconfirmed touch): keep it.
+                path = len(self.pending) >= 3 and self._speed(self.pending) >= cfg.end_confirm_min_speed
+                for p in self.pending:
+                    if not path and len(fp) >= 2 and math.dist(p[1:3], self._predict(fp, p[0])) > tol:
+                        continue
                     self._add_point(self.current, p, events)
                 self.pending = []
                 end_t = max(self.last_seen_t, self.coast[-1][0]) if self.coast else self.last_seen_t
@@ -894,9 +907,54 @@ class Tracker:
         if self.unproven:
             self._settle_unproven(out)
         cur = self.current
-        if not self.in_play and cur is not None and cur.id in self.hidden and self._serve_like(cur.flight_start_t):
-            self._start_rally(cur.flight_start_t, out)
+        if not self.in_play and cur is not None and cur.id in self.hidden:
+            if self._serve_like(cur.flight_start_t):
+                self._start_rally(cur.flight_start_t, out)
+            else:
+                chain = self._rally_like()
+                if chain:
+                    self._start_rally(chain[0], out, chain)
         return out
+
+    def _rally_like(self):
+        """The serve was missed, but is a rally going on anyway?
+
+        Several flights in a row joined by touches, most of them up above the
+        net tape (in the picture), the latest one long enough to see it fall
+        with gravity. Returns the flights (start times) of that run, or None.
+        """
+        cfg = self.cfg
+        groups: dict[float, list] = {}
+        for sid in self.hidden:
+            seg = self.segments.get(sid)
+            if seg is not None:
+                groups.setdefault(seg.flight_start_t, []).extend(p for p in seg.points if len(p) > 4)
+        if len(groups) < cfg.rally_like_flights:
+            return None
+        flights = sorted(groups)
+        info = {}
+        for f in flights:
+            pts = sorted(groups[f], key=lambda p: p[0])
+            if not pts:
+                return None
+            above = any(p[2] < self._tape_y(p[1]) for p in pts) if self.end_net is not None else True
+            info[f] = (pts[0][0], pts[-1][0], above, pts)
+        # The run of flights ending with the current one, each starting soon after the last.
+        run = [flights[-1]]
+        for f in reversed(flights[:-1]):
+            if info[run[0]][0] - info[f][1] > cfg.rally_like_gap:
+                break
+            run.insert(0, f)
+        if len(run) < cfg.rally_like_flights or sum(info[f][2] for f in run) < cfg.rally_like_flights - 1:
+            return None
+        # At least one of them seen long enough to fall like a ball in the air.
+        for f in run:
+            pts = info[f][3]
+            if len(pts) >= 8 and pts[-1][0] - pts[0][0] >= cfg.prove_after and info[f][2]:
+                fall = self._fall(pts)
+                if fall is not None and fall[0] >= 0.5 * fall[1]:
+                    return run
+        return None
 
     def _serve_like(self, flight: float) -> bool:
         cfg = self.cfg
@@ -930,27 +988,40 @@ class Tracker:
         fall = self._fall(pts)
         return fall is not None and fall[0] >= 0.5 * fall[1]
 
-    def _start_rally(self, flight: float, out: list[dict]):
-        """A serve: show its flight from the start and drop everything else held."""
+    def _start_rally(self, flight: float, out: list[dict], chain=None):
+        """A serve: show its flight from the start and drop everything else held.
+
+        chain: a run of flights of a rally whose serve was missed; all of them are
+        shown, labelled in the usual order from a serve.
+        """
         self.in_play = True
         self.rally += 1
         self.prev_label = "serve"
         self.side_count = 0
         self.team_side = self.ball_side = 0
         self.last_touch_t = flight
+        labels = {flight: "serve"}
+        for f in (chain or [flight])[1:]:
+            self.prev_label = self._rally_order()
+            labels[f] = self.prev_label
+        if chain:
+            # Carry on counting touches on this side.
+            self.side_count = {"receive": 1, "dig": 1, "set": 2, "attack": 3}.get(self.prev_label, 0)
+            self.last_touch_t = chain[-1]
         for sid in sorted(self.hidden):
             seg = self.segments.get(sid)
             held = self.held.get(sid, [])
-            if seg is None or seg.flight_start_t != flight:
+            if seg is None or seg.flight_start_t not in labels:
                 self.segments.pop(sid, None)  # dead-ball motion: forget it
                 continue
-            seg.label = "serve"
+            label = labels[seg.flight_start_t]
+            seg.label = label
             seg.rally = self.rally
             for ev in held:
                 if ev["type"] == "label":
                     continue
                 if ev["type"] == "segment_start":
-                    ev = {**ev, "label": "serve", "rally": self.rally}
+                    ev = {**ev, "label": label, "rally": self.rally}
                 out.append(ev)
         self.hidden.clear()
         self.held.clear()

@@ -23,6 +23,9 @@ class Candidate:
     x: float  # normalized 0..1
     y: float  # normalized 0..1
     score: float = 1.0
+    # Ball diameter in frame heights (0 = unknown). With the camera behind an end
+    # line this is how near or far the ball is, which tells the side of the net.
+    size: float = 0.0
 
 
 @dataclass
@@ -74,6 +77,28 @@ class TrackerConfig:
     # Max distance (frame heights) between a new path traced backwards and the old path.
     touch_join: float = 0.05
     block_net_distance: float = 0.08
+    # A tentative track is judged on its most recent stretch only.
+    confirm_window: float = 0.3
+    # --- camera behind an end line (net runs across the picture) ---
+    ball_diameter_m: float = 0.21
+    net_length_m: float = 9.3  # antenna to antenna, about
+    # Far balls crawl across the picture: accept slower new tracks and serves.
+    end_confirm_min_speed: float = 0.1
+    end_serve_min_speed: float = 0.2
+    # Depth is measured as distance relative to the net (1 = at the net). A side
+    # only counts this far from it (wide enough to absorb a detector whose boxes
+    # run 10-15% big or small, so a setter at the net isn't put on the wrong side)...
+    end_side_margin: float = 0.15
+    # ...a crossing must move the ball at least this much in depth...
+    end_cross_min_dq: float = 0.15
+    end_cross_min_points: int = 8
+    # ...and happen above the net tape in the picture (ball can't go under it).
+    end_tape_margin: float = 0.05
+    # A touch's side is trusted when it is this far from the net.
+    end_touch_margin: float = 0.14
+    # A touch this near the net, soon after an attack, is a block.
+    end_block_margin: float = 0.2
+    end_block_window: float = 0.3
 
 
 @dataclass
@@ -85,7 +110,7 @@ class Segment:
     flight_start_t: float  # start of the touch that began this flight
     end_t: float | None = None
     end_reason: str | None = None  # "touch" | "net" | "lost"
-    points: list = field(default_factory=list)  # (t, x, y) internal coords
+    points: list = field(default_factory=list)  # (t, x, y, score, size) internal coords
 
 
 class _Tentative:
@@ -100,6 +125,8 @@ class Tracker:
     def __init__(self, config: TrackerConfig | None = None, net: tuple | None = None):
         self.cfg = config or TrackerConfig()
         self.net = None
+        self.end_net = None  # net line when the camera is behind an end line
+        self.size_at_net = 0.0  # expected ball diameter (frame heights) at the net
         self.set_net(net)
         self.g_samples: list[float] = []
         self.reset()
@@ -107,8 +134,10 @@ class Tracker:
     # ------------------------------------------------------------------ setup
     def set_net(self, net):
         """net = ((x1, y1), (x2, y2)) in normalized coords, or None."""
+        self.net = None
+        self.end_net = None
+        self.size_at_net = 0.0
         if net is None:
-            self.net = None
             return
         (x1, y1), (x2, y2) = net
         a = self.cfg.aspect
@@ -116,14 +145,21 @@ class Tracker:
         if min(angle, 180 - angle) < 35:
             # Camera behind the end line: the net runs across the picture, and a
             # high ball on either side sits above it in the image, so crossing it
-            # in the picture says nothing. Fall back to rally-order labels.
-            self.net = None
+            # in the picture says nothing. Instead the ball's size tells its
+            # distance: at the net it looks as big, relative to the net's width,
+            # as it really is (21 cm against about 9.3 m).
+            self.end_net = ((x1 * a, y1), (x2 * a, y2))
+            length = math.hypot((x2 - x1) * a, y2 - y1)
+            self.size_at_net = self.cfg.ball_diameter_m * length / self.cfg.net_length_m
             return
         self.net = ((x1 * a, y1), (x2 * a, y2))
 
     def reset(self):
         self.segments: dict[int, Segment] = {}
         self.current: Segment | None = None
+        # Points of the current flight, across segments split at the net: the
+        # flight's path doesn't change when it crosses, so fit all of it.
+        self.fpts: list[tuple] = []
         self.tentatives: list[_Tentative] = []
         self.pending: list[tuple] = []
         self.last_seen_t: float | None = None
@@ -138,6 +174,9 @@ class Tracker:
         # Is a rally going on? Unknown right after a start or seek, so show what we see;
         # once a point ends, hide everything until the next serve.
         self.in_play = True
+        self.team_side = 0  # end-line view: side of the team playing the ball (+1 near, -1 far, 0 unknown)
+        self.ball_side = 0  # end-line view: side the ball is on now
+        self.last_touch_t: float | None = None
         self.hidden: set[int] = set()  # segments tracked while the ball is dead
         self.held: dict[int, list] = {}  # their events, released if one turns out to be a serve
 
@@ -155,6 +194,92 @@ class Tracker:
         dx, dy = x2 - x1, y2 - y1
         length = math.hypot(dx, dy) or 1e-9
         return abs(dx * (y - y1) - dy * (x - x1)) / length
+
+    def _has_net(self) -> bool:
+        return self.net is not None or self.end_net is not None
+
+    # End-line view: depth from ball size. q = distance relative to the net's
+    # (below 1 = near side, above 1 = far side).
+    def _q_line(self, pts, t, max_age=None):
+        """Relative distance at time t, its change per second, and its uncertainty.
+
+        None if there aren't enough sized sightings.
+        """
+        pts = [p for p in pts if len(p) > 4 and p[4] > 0 and (max_age is None or abs(t - p[0]) <= max_age)]
+        if len(pts) < 4 or not self.size_at_net:
+            return None
+        ts = np.array([p[0] for p in pts]) - t
+        q = self.size_at_net / np.array([p[4] for p in pts])
+        # Box sizes are never better than a few percent, whatever a few points say.
+        floor = 0.04 * float(np.median(q))
+        if ts[-1] - ts[0] < 0.05 or len(q) < 5:
+            med = float(np.median(q))
+            return med, 0.0, max(float(np.std(q)), floor) / math.sqrt(len(q))
+        c = np.polyfit(ts, q, 1)
+        # One pass of outlier removal (a hand or head merged into the ball's box).
+        res = np.abs(q - np.polyval(c, ts))
+        keep = res <= 3 * 1.4826 * np.median(res) + 0.03
+        if keep.sum() >= 5 and not keep.all():
+            ts, q = ts[keep], q[keep]
+            c = np.polyfit(ts, q, 1)
+        n = len(q)
+        sigma = math.sqrt(float(np.sum((q - np.polyval(c, ts)) ** 2)) / max(1, n - 2))
+        sigma = max(sigma, floor)
+        tm = float(np.mean(ts))
+        sxx = float(np.sum((ts - tm) ** 2)) or 1e-9
+        se = sigma * math.sqrt(1 / n + tm * tm / sxx)  # of the value at t (ts = 0)
+        return float(c[1]), float(c[0]), se
+
+    def _end_crosses(self, seg, best) -> bool:
+        """Did the ball just pass through the net plane (end-line view)?"""
+        cfg = self.cfg
+        if len(best) < 5 or best[4] <= 0:
+            return False
+        pts = [p for p in seg.points[-60:] if len(p) > 4 and p[4] > 0] + [best]
+        if len(pts) < cfg.end_cross_min_points:
+            return False
+        t = best[0]
+        line = self._q_line(pts, t)
+        if line is None:
+            return False
+        q1, slope, se = line
+        q0 = q1 + slope * (pts[0][0] - t)
+        m = cfg.end_side_margin
+        # Which side did this stretch start on? Measured if clear, else the side
+        # of the touch it came from (attacks start right next to the net).
+        start = (1 if q0 < 1 else -1) if abs(q0 - 1) >= m else self.ball_side
+        # Noisy sizes: be sure beyond doubt before calling it the other side.
+        now = (1 if q1 < 1 else -1) if abs(q1 - 1) >= m + 2 * se else 0
+        if not start or not now or start == now:
+            return False
+        if abs(q1 - q0) < cfg.end_cross_min_dq:
+            return False
+        # When was it at the net, and was it above the tape then?
+        t_star = t + (1 - q1) / slope
+        near = min(pts, key=lambda p: abs(p[0] - t_star))
+        return near[2] <= self._tape_y(near[1]) + cfg.end_tape_margin
+
+    def _tape_y(self, x: float) -> float:
+        (x1, y1), (x2, y2) = self.end_net
+        if abs(x2 - x1) < 1e-9:
+            return (y1 + y2) / 2
+        return y1 + (y2 - y1) * (x - x1) / (x2 - x1)
+
+    def _touch_q(self, t, before, after):
+        """Relative distance of the ball at a touch, from the flights either side.
+
+        Returns (q, uncertainty) or None.
+        """
+        found = []
+        for pts in (before, after):
+            line = self._q_line(pts, t, max_age=0.4)
+            if line is not None:
+                found.append((line[0], max(line[2], 0.01)))
+        if not found:
+            return None
+        w = [1 / (se * se) for _, se in found]
+        q = sum(wi * qi for wi, (qi, _) in zip(w, found)) / sum(w)
+        return q, 1 / math.sqrt(sum(w))
 
     def _gravity(self) -> float:
         if self.g_samples:
@@ -212,9 +337,12 @@ class Tracker:
     # --------------------------------------------------------------- labeling
     def _label_for_new_rally(self) -> str:
         self.side_count = 0
+        self.team_side = self.ball_side = 0
         return "serve"
 
-    def _label_for_touch(self, t: float, x: float, y: float) -> str:
+    def _label_for_touch(self, t: float, x: float, y: float, before=(), after=()) -> str:
+        if self.end_net is not None and self.size_at_net:
+            return self._label_end_view(t, before, after)
         if self.net is not None:
             if self.crossed_since_touch:
                 self.side_count = 0
@@ -233,6 +361,9 @@ class Tracker:
                 return "attack"
             return "free"
         # No net line: follow the usual rally order.
+        return self._rally_order()
+
+    def _rally_order(self) -> str:
         return {
             "serve": "receive",
             "receive": "set",
@@ -243,6 +374,42 @@ class Tracker:
             "free": "set",
             None: "serve",
         }.get(self.prev_label, "dig")
+
+    def _label_end_view(self, t, before, after) -> str:
+        """Camera behind an end line: sides come from the ball's size."""
+        cfg = self.cfg
+        found = self._touch_q(t, before, after)
+        if found is None:
+            return self._rally_order()  # detector gives no sizes
+        q, se = found
+        side = 0
+        if abs(q - 1) >= cfg.end_touch_margin + 2 * se:
+            side = 1 if q < 1 else -1
+        if (
+            self.prev_label == "attack"
+            and abs(q - 1) < cfg.end_block_margin + se
+            and self.last_touch_t is not None
+            and t - self.last_touch_t <= cfg.end_block_window
+        ):
+            # Met at the net right after an attack: a block (not one of the three touches).
+            self.side_count = 0
+            self.team_side = -self.team_side
+            self.ball_side = self.team_side
+            return "block"
+        # A clear reading of the side wins over crossings seen (or missed) in flight.
+        crossed = (side != self.team_side) if (side and self.team_side) else self.crossed_since_touch
+        if crossed:
+            self.side_count = 0
+        self.side_count += 1
+        if self.side_count > 3:
+            # Can't be a fourth touch: the ball went over unseen.
+            self.side_count = 1
+            crossed = True
+        self.team_side = side or (-self.team_side if crossed else self.team_side)
+        self.ball_side = self.team_side
+        if self.side_count == 1:
+            return "receive" if self.prev_label == "serve" else "dig"
+        return "set" if self.side_count == 2 else "attack"
 
     # ------------------------------------------------------------- segments
     def _start_segment(self, t, label, first_points, flight_start_t, events, reason_new_rally=False):
@@ -255,6 +422,8 @@ class Tracker:
         )
         self.next_id += 1
         self.segments[seg.id] = seg
+        if self.current is None or self.current.flight_start_t != flight_start_t:
+            self.fpts = []
         self.current = seg
         if not self.in_play:
             self.hidden.add(seg.id)
@@ -274,6 +443,8 @@ class Tracker:
 
     def _add_point(self, seg: Segment, p, events):
         seg.points.append(p)
+        if seg is self.current:
+            self.fpts.append(p)
         self.last_seen_t = p[0] if self.last_seen_t is None else max(self.last_seen_t, p[0])
         x, y = self._out(p[1], p[2])
         events.append({"type": "point", "seg": seg.id, "t": p[0], "x": round(x, 5), "y": round(y, 5)})
@@ -308,7 +479,7 @@ class Tracker:
         self.last_t = t
 
         cands = sorted(candidates, key=lambda c: -c.score)[: cfg.max_candidates]
-        pts = [(t, c.x * cfg.aspect, c.y, c.score) for c in cands]
+        pts = [(t, c.x * cfg.aspect, c.y, c.score, c.size) for c in cands]
 
         # Lost the ball for too long?
         if self.current is not None and self.last_seen_t is not None:
@@ -363,11 +534,15 @@ class Tracker:
         if dur <= 0:
             return False
         path = sum(math.dist(a[1:3], b[1:3]) for a, b in zip(pts, pts[1:]))
-        if path / dur < cfg.serve_min_speed:
+        min_speed = cfg.end_serve_min_speed if self.end_net is not None else cfg.serve_min_speed
+        if path / dur < min_speed:
             return False
+        crossed = any(s.end_reason == "net" for s in segs)
         if self.net is not None:
-            return any(s.end_reason == "net" for s in segs)
-        return math.dist(pts[0][1:3], pts[-1][1:3]) >= cfg.serve_min_travel
+            return crossed
+        # End-line view: a crossing seen from the ball's size, or (if sizes are
+        # missing or unclear) a long trip across the picture.
+        return crossed or math.dist(pts[0][1:3], pts[-1][1:3]) >= cfg.serve_min_travel
 
     def _start_rally(self, flight: float, out: list[dict]):
         """A serve: show its flight from the start and drop everything else held."""
@@ -375,6 +550,8 @@ class Tracker:
         self.rally += 1
         self.prev_label = "serve"
         self.side_count = 0
+        self.team_side = self.ball_side = 0
+        self.last_touch_t = flight
         for sid in sorted(self.hidden):
             seg = self.segments.get(sid)
             held = self.held.get(sid, [])
@@ -395,7 +572,8 @@ class Tracker:
     def _update_track(self, t, pts, events):
         cfg = self.cfg
         seg = self.current
-        history = seg.points + self.pending
+        fp = self.fpts
+        history = fp + self.pending
         last = history[-1]
         dt_last = t - last[0]
         reach = cfg.max_speed * dt_last + 0.02
@@ -404,13 +582,13 @@ class Tracker:
         best_d = 1e9
         if pts:
             preds = []
-            if len(seg.points) >= 2:
-                preds.append(self._predict(seg.points, t))
+            if len(fp) >= 2:
+                preds.append(self._predict(fp, t))
             else:
                 preds.append((last[1], last[2]))
             if self.pending:
                 # Also predict along the new direction after a possible touch.
-                preds.append(self._predict(seg.points[-1:] + self.pending, t))
+                preds.append(self._predict(fp[-1:] + self.pending, t))
             for p in pts:
                 if math.hypot(p[1] - last[1], p[2] - last[2]) > reach:
                     continue
@@ -420,9 +598,12 @@ class Tracker:
         if best is None:
             return False
 
-        crosses = self.net is not None and self._net_side(last[1], last[2]) != self._net_side(best[1], best[2])
+        if self.net is not None:
+            crosses = self._net_side(last[1], last[2]) != self._net_side(best[1], best[2])
+        else:
+            crosses = self.end_net is not None and self._end_crosses(seg, best)
 
-        if len(seg.points) < cfg.min_points_for_touch:
+        if len(fp) < cfg.min_points_for_touch:
             if crosses:
                 self._on_net_cross(t, best, events)
                 return True
@@ -433,9 +614,9 @@ class Tracker:
             self.coast = []
             return True
 
-        px, py = self._predict(seg.points, t)
+        px, py = self._predict(fp, t)
         dev = math.hypot(best[1] - px, best[2] - py)
-        tol = cfg.deviation + cfg.deviation_speed_factor * self._speed(seg.points)
+        tol = cfg.deviation + cfg.deviation_speed_factor * self._speed(fp)
         if dev <= tol:
             # Back on the fitted flight: earlier deviations were noise.
             self.pending = []
@@ -460,7 +641,7 @@ class Tracker:
             # flight; noise and fit wobble do not.
             devs = []
             for q in self.pending:
-                qx, qy = self._predict(seg.points, q[0])
+                qx, qy = self._predict(fp, q[0])
                 devs.append(math.hypot(q[1] - qx, q[2] - qy))
             if devs[-1] > 2 * tol and devs[-1] > devs[0] * 1.3:
                 # The new path must start from the old one (traced backwards it
@@ -468,7 +649,7 @@ class Tracker:
                 _, miss = self._touch_contact()
                 # The longer the ball was unseen around the touch, the less exactly
                 # we know where it happened, so allow more slack.
-                unseen = self.pending[0][0] - seg.points[-1][0]
+                unseen = self.pending[0][0] - fp[-1][0]
                 if miss <= cfg.touch_join + 0.3 * unseen:
                     self._on_touch(events)
                 else:
@@ -485,11 +666,12 @@ class Tracker:
         """Ball not seen this frame: keep it on its gravity path for a while."""
         cfg = self.cfg
         seg = self.current
-        if self.pending or len(seg.points) < cfg.min_points_for_touch:
+        fp = self.fpts
+        if self.pending or len(fp) < cfg.min_points_for_touch:
             return
-        if t - seg.points[-1][0] > cfg.coast_max:
+        if t - fp[-1][0] > cfg.coast_max:
             return
-        x, y = self._predict(seg.points, t)
+        x, y = self._predict(fp, t)
         if y > 1.02:
             return  # it has dropped out of the bottom of the picture (floor)
         self.coast.append((t, x, y))
@@ -525,7 +707,7 @@ class Tracker:
         Without a gap that is the last seen point. If the ball was hidden, the
         touch happened somewhere along the predicted (coasting) path.
         """
-        options = self.current.points[-1:] + self.coast
+        options = self.fpts[-1:] + self.coast
         best, best_d = options[0], 1e9
         for c in options:
             d = math.dist(c[1:3], self._predict(self.pending, c[0]))
@@ -535,15 +717,16 @@ class Tracker:
 
     def _on_touch(self, events):
         seg = self.current
-        contact = seg.points[-1]
+        contact = self.fpts[-1]
         if self.coast:
             contact, _ = self._touch_contact()
             events.append({"type": "trim", "seg": seg.id, "t": contact[0]})
             self.coast = []
         t_contact = contact[0]
         self._end_segment(seg, t_contact, "touch", events)
-        label = self._label_for_touch(t_contact, contact[1], contact[2])
+        label = self._label_for_touch(t_contact, contact[1], contact[2], self.fpts, self.pending)
         self.prev_label = label
+        self.last_touch_t = t_contact
         self.crossed_since_touch = False
         new_points = [contact] + self.pending
         self.pending = []
@@ -569,10 +752,11 @@ class Tracker:
         self._add_point(seg, p, events)
         self.last_cross_t = t
         self.crossed_since_touch = True
+        self.ball_side = -self.ball_side
         # A second or first touch that goes over is really an attack (dump) or an overpass.
-        if self.net is not None and seg.label in ("set",):
+        if self._has_net() and seg.label in ("set",):
             self._relabel(seg, "attack", events)
-        elif self.net is not None and seg.label in ("receive", "dig"):
+        elif self._has_net() and seg.label in ("receive", "dig"):
             self._relabel(seg, "free", events)
         self._end_segment(seg, t, "net", events)
         # Continue the same flight in a new segment so the first half can fade.
@@ -611,14 +795,19 @@ class Tracker:
         # Keep the list bounded.
         self.tentatives = self.tentatives[-40:]
 
+        min_speed = cfg.end_confirm_min_speed if self.end_net is not None else cfg.confirm_min_speed
         for tent in self.tentatives:
+            # Only the recent stretch counts (the picture path of a ball flying
+            # towards or away from the camera bends with perspective).
+            while len(tent.points) > cfg.confirm_points and tent.points[-1][0] - tent.points[0][0] > cfg.confirm_window:
+                tent.points.pop(0)
             if len(tent.points) < cfg.confirm_points:
                 continue
             a, b = tent.points[0], tent.points[-1]
             travel = math.hypot(b[1] - a[1], b[2] - a[2])
             if travel < cfg.confirm_min_travel:
                 continue
-            if b[0] > a[0] and travel / (b[0] - a[0]) < cfg.confirm_min_speed:
+            if b[0] > a[0] and travel / (b[0] - a[0]) < min_speed:
                 continue
             scores = [p[3] for p in tent.points]
             if max(scores) < cfg.start_score or sum(scores) / len(scores) < 0.5 * cfg.start_score:
@@ -641,9 +830,10 @@ class Tracker:
             label = self._label_for_new_rally()
         else:
             p = tent.points[0]
-            label = self._label_for_touch(t0, p[1], p[2])
+            label = self._label_for_touch(t0, p[1], p[2], (), tent.points)
             self.crossed_since_touch = False
         self.prev_label = label
+        self.last_touch_t = t0
         self.tentatives = []
         self.pending = []
         self.coast = []

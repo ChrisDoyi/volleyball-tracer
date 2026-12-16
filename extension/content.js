@@ -852,10 +852,12 @@
     if (settings.showDebug && debugInfo && store === live) {
       // Candidate ball detections from the latest processed frame.
       ctx.lineWidth = 2 * dpr;
-      for (const [x, y, sc] of debugInfo.cands) {
+      for (const [x, y, sc, size] of debugInfo.cands) {
         ctx.strokeStyle = sc > 0.6 ? "rgba(0,255,120,0.9)" : "rgba(255,220,0,0.8)";
         ctx.beginPath();
-        ctx.arc(x * W, y * H, 7 * dpr, 0, Math.PI * 2);
+        // Ring just outside the detected ball size (its size tells near from far).
+        const r = size ? (size * H) / 2 + 3 * dpr : 7 * dpr;
+        ctx.arc(x * W, y * H, r, 0, Math.PI * 2);
         ctx.stroke();
       }
     }

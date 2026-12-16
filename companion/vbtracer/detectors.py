@@ -64,6 +64,7 @@ class MotionDetector:
             if m["m00"] == 0:
                 continue
             cx, cy = m["m10"] / m["m00"], m["m01"] / m["m00"]
+            # (No size: a frame-difference blob isn't the ball's outline.)
             out.append(Candidate(cx / w, cy / h, score=float(circ)))
         return out
 
@@ -97,8 +98,10 @@ class YoloDetector:
         )[0]
         out = []
         for box, score in zip(res.boxes.xywh.tolist(), res.boxes.conf.tolist()):
-            cx, cy = box[0], box[1]
-            out.append(Candidate(cx / w, cy / h, score=float(score)))
+            cx, cy, bw, bh = box
+            # Motion blur stretches the box along the flight; across it, the box
+            # is the ball's diameter (used to tell near side from far side).
+            out.append(Candidate(cx / w, cy / h, score=float(score), size=min(bw, bh) / h))
         return out
 
 

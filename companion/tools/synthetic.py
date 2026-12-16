@@ -8,6 +8,7 @@ around as distractors. Net is the vertical line x = 0.5.
 
 from __future__ import annotations
 
+import math
 import sys
 
 import numpy as np
@@ -92,3 +93,86 @@ if __name__ == "__main__":
     out = sys.argv[1] if len(sys.argv) > 1 else "synthetic.mp4"
     touches = make_video(out)
     print(f"Wrote {out} with {len(touches)} touches")
+
+
+# ---------------------------------------------------------------------------
+# End-line camera: a real 3D court seen from behind the near end line.
+# Court axes in metres: X across (-4.5..4.5), Y up, Z along (near end line 0,
+# net 9, far end line 18). The ball's picture size shrinks with distance, which
+# is the only way to tell which side of the net it is on from this angle.
+
+BALL_M = 0.21
+TAPE_Y_M = 2.43
+ANTENNA_X_M = 4.65
+G_M = 9.81
+END_CAM = (0.0, 5.0, -8.0)  # 8 m behind the near end line, 5 m up
+END_FOCAL = 1.374  # in frame heights (about 66 degrees across a 16:9 frame)
+END_PITCH = math.radians(12.7)  # looking down
+ASPECT = 16 / 9
+
+# (label, to_point, flight_seconds) starting from END_START.
+END_RALLY = [
+    ("serve", (-1.0, 0.9, 3.5), 1.05),
+    ("receive", (0.5, 2.4, 8.0), 1.3),
+    ("set", (-3.2, 3.1, 8.3), 1.1),
+    ("attack", (-1.5, 0.7, 15.0), 0.45),
+    ("dig", (0.3, 2.4, 10.0), 1.3),
+    ("set", (3.0, 3.3, 10.6), 1.0),
+    ("attack", (2.7, 2.95, 8.85), 0.22),
+    ("block", (1.0, 0.8, 14.0), 0.9),
+    ("dig", (0.2, 2.4, 10.0), 1.2),
+    ("set", (-3.0, 3.1, 9.8), 1.0),
+    ("attack", (-2.0, 0.11, 4.0), 0.42),
+]
+END_START = (1.5, 2.9, 19.0)
+
+
+def project(X, Y, Z):
+    """Court point -> (x, y) normalized picture coords, and depth from the camera."""
+    cx, cy, cz = END_CAM
+    dx, dy, dz = X - cx, Y - cy, Z - cz
+    c, s = math.cos(END_PITCH), math.sin(END_PITCH)
+    depth = dz * c - dy * s
+    up = dz * s + dy * c
+    x = (END_FOCAL * dx / depth + ASPECT / 2) / ASPECT
+    y = 0.5 - END_FOCAL * up / depth
+    return x, y, depth
+
+
+def end_net():
+    a = project(-ANTENNA_X_M, TAPE_Y_M, 9.0)
+    b = project(ANTENNA_X_M, TAPE_Y_M, 9.0)
+    return (a[0], a[1]), (b[0], b[1])
+
+
+def end_rally_track(start_t: float, fps: float):
+    """Returns (t, x, y, size) samples (size = ball diameter in frame heights) and touches."""
+    samples, touches = [], []
+    p0 = END_START
+    t0 = start_t
+    for label, p1, dur in END_RALLY:
+        touches.append((t0, label))
+        n = int(round(dur * fps))
+        dur = n / fps
+        vy = (p1[1] - p0[1] + 0.5 * G_M * dur * dur) / dur
+        for k in range(n):
+            tt = k / fps
+            X = p0[0] + (p1[0] - p0[0]) * tt / dur
+            Z = p0[2] + (p1[2] - p0[2]) * tt / dur
+            Y = p0[1] + vy * tt - 0.5 * G_M * tt * tt
+            x, y, depth = project(X, Y, Z)
+            if 0 <= x <= 1 and 0 <= y <= 1:
+                samples.append((t0 + tt, x, y, END_FOCAL * BALL_M / depth))
+        p0, t0 = p1, t0 + n / fps
+    return samples, touches
+
+
+def end_schedule(n_rallies: int, fps: float, gap: float = 3.0, lead: float = 0.5):
+    samples, touches = [], []
+    t = lead
+    for _ in range(n_rallies):
+        s, tc = end_rally_track(t, fps)
+        samples += s
+        touches += tc
+        t = s[-1][0] + gap
+    return samples, touches, t

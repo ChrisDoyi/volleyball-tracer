@@ -47,6 +47,11 @@ class TrackerConfig:
     lost_after: float = 0.6
     # Gap (seconds) without the ball that starts a new rally.
     rally_gap: float = 2.0
+    # Between points nothing is drawn until a flight looks like a serve: fast
+    # enough, long enough, and over the net (or far across the picture if no net is set).
+    serve_min_speed: float = 0.5
+    serve_min_travel: float = 0.3
+    serve_min_points: int = 8
     # Points a tentative track needs before it is accepted as the ball.
     confirm_points: int = 6
     confirm_residual: float = 0.01
@@ -123,6 +128,11 @@ class Tracker:
         self.crossed_since_touch = False
         self.prev_label: str | None = None
         self.coast: list[tuple] = []  # predicted points while the ball is hidden
+        # Is a rally going on? Unknown right after a start or seek, so show what we see;
+        # once a point ends, hide everything until the next serve.
+        self.in_play = True
+        self.hidden: set[int] = set()  # segments tracked while the ball is dead
+        self.held: dict[int, list] = {}  # their events, released if one turns out to be a serve
 
     # ------------------------------------------------------------- utilities
     def _out(self, x: float, y: float):
@@ -239,6 +249,8 @@ class Tracker:
         self.next_id += 1
         self.segments[seg.id] = seg
         self.current = seg
+        if not self.in_play:
+            self.hidden.add(seg.id)
         events.append(
             {
                 "type": "segment_start",
@@ -302,12 +314,76 @@ class Tracker:
                 self._end_segment(self.current, end_t, "lost", events)
                 self.current = None
 
+        # Point over: no ball for a while.
+        if (
+            self.in_play
+            and self.current is None
+            and self.last_seen_t is not None
+            and t - self.last_seen_t > cfg.rally_gap
+        ):
+            self.in_play = False
+            events.append({"type": "rally_end", "t": t})
+
         if self.current is not None:
             if not self._update_track(t, pts, events) and self.current is not None:
                 self._coast_step(t, events)
         else:
             self._update_tentatives(t, pts, events)
-        return events
+        return self._gate(events)
+
+    # ------------------------------------------------------- ball in play?
+    def _gate(self, events: list[dict]) -> list[dict]:
+        """Hold back events of segments tracked while the ball is dead."""
+        out = []
+        for ev in events:
+            sid = ev.get("seg")
+            if sid is not None and sid in self.hidden:
+                self.held.setdefault(sid, []).append(ev)
+            else:
+                out.append(ev)
+        cur = self.current
+        if not self.in_play and cur is not None and cur.id in self.hidden and self._serve_like(cur.flight_start_t):
+            self._start_rally(cur.flight_start_t, out)
+        return out
+
+    def _serve_like(self, flight: float) -> bool:
+        cfg = self.cfg
+        segs = [s for s in self.segments.values() if s.flight_start_t == flight]
+        pts = sorted((p for s in segs for p in s.points), key=lambda p: p[0])
+        if len(pts) < cfg.serve_min_points:
+            return False
+        dur = pts[-1][0] - pts[0][0]
+        if dur <= 0:
+            return False
+        path = sum(math.dist(a[1:3], b[1:3]) for a, b in zip(pts, pts[1:]))
+        if path / dur < cfg.serve_min_speed:
+            return False
+        if self.net is not None:
+            return any(s.end_reason == "net" for s in segs)
+        return math.dist(pts[0][1:3], pts[-1][1:3]) >= cfg.serve_min_travel
+
+    def _start_rally(self, flight: float, out: list[dict]):
+        """A serve: show its flight from the start and drop everything else held."""
+        self.in_play = True
+        self.rally += 1
+        self.prev_label = "serve"
+        self.side_count = 0
+        for sid in sorted(self.hidden):
+            seg = self.segments.get(sid)
+            held = self.held.get(sid, [])
+            if seg is None or seg.flight_start_t != flight:
+                self.segments.pop(sid, None)  # dead-ball motion: forget it
+                continue
+            seg.label = "serve"
+            seg.rally = self.rally
+            for ev in held:
+                if ev["type"] == "label":
+                    continue
+                if ev["type"] == "segment_start":
+                    ev = {**ev, "label": "serve", "rally": self.rally}
+                out.append(ev)
+        self.hidden.clear()
+        self.held.clear()
 
     def _update_track(self, t, pts, events):
         cfg = self.cfg
@@ -366,10 +442,12 @@ class Tracker:
         self.pending.append(best)
         # Deviating points must form a smooth new path from the contact point,
         # otherwise they are false detections.
-        while self.pending and not self._smooth(seg.points[-1:] + self.pending, cfg.new_path_residual):
+        # (The last point before the touch is left out: if the moment of contact
+        # wasn't seen, the path bends between it and the new points.)
+        while len(self.pending) >= 3 and not self._smooth(self.pending, cfg.new_path_residual):
             self.pending.pop(0)
-        if len(self.pending) >= 2:
-            self.last_seen_t = t
+        if len(self.pending) >= 3:
+            self.last_seen_t = t  # a smooth new path: the ball is still around
         if len(self.pending) >= cfg.touch_confirm:
             # A real touch sends the ball further and further from the old
             # flight; noise and fit wobble do not.
@@ -546,7 +624,11 @@ class Tracker:
 
     def _confirm(self, tent, events):
         t0 = tent.points[0][0]
-        if self.last_seen_t is None or t0 - self.last_seen_t > self.cfg.rally_gap:
+        if not self.in_play:
+            # Dead ball: track it quietly; it is only shown if it turns out to be a serve.
+            label = "serve"
+            self.crossed_since_touch = False
+        elif self.last_seen_t is None or t0 - self.last_seen_t > self.cfg.rally_gap:
             self.rally += 1
             self.crossed_since_touch = False
             label = self._label_for_new_rally()
@@ -567,6 +649,8 @@ class Tracker:
         out = []
         seen = set()
         for seg in sorted(self.segments.values(), key=lambda s: s.id):
+            if seg.id in self.hidden:
+                continue
             if seg.end_reason == "touch" and seg.flight_start_t not in seen:
                 seen.add(seg.flight_start_t)
                 out.append(

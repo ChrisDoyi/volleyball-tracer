@@ -50,6 +50,14 @@
     boot();
   });
   chrome.storage.onChanged.addListener((changes, area) => {
+    if (area === "local") {
+      const key = "cache:" + videoKey();
+      if (key in changes && !changes[key].newValue) {
+        cache = null;
+        setStatus();
+      }
+      return;
+    }
     if (area !== "sync") return;
     const oldServer = settings.server;
     for (const [k, v] of Object.entries(changes)) settings[k] = v.newValue;
@@ -117,6 +125,7 @@
       if (msg.cands) debugInfo = { cands: msg.cands, tracking: msg.tracking, t: msg.t };
       const store = seqTarget.get(msg.seq) || live;
       seqTarget.delete(msg.seq);
+      if (analyzing && store === analyzing.store) analyzing.framesBack = (analyzing.framesBack || 0) + 1;
       applyEvents(msg.events || [], store);
       if (analyzing && analyzing.done && inflight === 0) completeAnalysis();
       else if (analyzing && analyzing.waiting && inflight <= 2) {
@@ -487,7 +496,8 @@
       video.playbackRate = a.rate;
       a.lastAdjust = nowMs;
     } else if (inflight <= 2 && gap <= 1.2 / 30 && nowMs - a.lastAdjust > 500) {
-      a.rate = Math.min(4, a.rate * 1.15);
+      // Capped at 2x: YouTube lowers the picture quality when playing much faster.
+      a.rate = Math.min(2, a.rate * 1.15);
       video.playbackRate = a.rate;
       a.lastAdjust = nowMs;
     }
@@ -506,9 +516,17 @@
   function completeAnalysis() {
     const a = analyzing;
     if (!a) return;
+    const touches = a.store.flights.length;
+    if (a.store.segments.size === 0) {
+      // Nothing found: don't save, so live tracing still works on this part.
+      finishAnalysis(false);
+      flashStatus(`Pre-analyze found no ball (${a.framesBack || 0} frames checked); using live mode`, 8000);
+      return;
+    }
     cache = { start: a.start, end: a.end, store: a.store };
     chrome.storage.local.set({ ["cache:" + videoKey()]: serializeCache(cache) });
     finishAnalysis(false);
+    flashStatus(`Pre-analyzed: ${touches} touches found`, 6000);
   }
 
   function finishAnalysis(cancelled) {
@@ -576,7 +594,7 @@
     const frac = Math.min(1, Math.max(0, (t - a.start) / (a.end - a.start)));
     cover._fill.style.width = (frac * 100).toFixed(1) + "%";
     const elapsed = (performance.now() - a.startedAt) / 1000;
-    let info = `${Math.round(frac * 100)}%  ·  ${a.rate.toFixed(1)}× speed`;
+    let info = `${Math.round(frac * 100)}%  ·  ${a.rate.toFixed(1)}× speed  ·  ${a.store.flights.length} touches so far`;
     if (frac > 0.03 && elapsed > 2) {
       const left = Math.max(0, (elapsed / frac) * (1 - frac));
       info += `  ·  about ${left < 60 ? Math.ceil(left) + " s" : Math.ceil(left / 60) + " min"} left`;
@@ -763,11 +781,15 @@
 
   // --------------------------------------------------------------- HUD bits
   let flashUntil = 0;
-  function flashStatus(text) {
+  function flashStatus(text, ms = 2500) {
     if (!statusEl) return;
     statusEl.textContent = text;
-    flashUntil = performance.now() + 2500;
-    setTimeout(setStatus, 2600);
+    hud.classList.add("vbt-attn");
+    flashUntil = performance.now() + ms;
+    setTimeout(() => {
+      if (hud && !picking) hud.classList.remove("vbt-attn");
+      setStatus();
+    }, ms + 100);
   }
 
   function setStatus() {

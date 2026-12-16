@@ -13,3 +13,12 @@ chrome.storage.sync.get(VBT_DEFAULTS, (s) => {
     });
   }
 });
+
+document.getElementById("forget").addEventListener("click", () => {
+  chrome.storage.local.get(null, (all) => {
+    const keys = Object.keys(all).filter((k) => k.startsWith("cache:"));
+    chrome.storage.local.remove(keys, () => {
+      document.getElementById("forget").textContent = `Forgot ${keys.length} video${keys.length === 1 ? "" : "s"}`;
+    });
+  });
+});

@@ -33,3 +33,15 @@ test("a point ending waits for the next serve and replays do not double count", 
   assert.equal(score.display(score.at(9, events, [])), "Near ? · Far ?");
   assert.equal(score.display(score.at(12, events, [])), "Near 1 · Far 0");
 });
+
+test("only a serve corresponding to the scout hit covers an automatic rewind", () => {
+  const rewind = { from: 8, last: 9, airborne: 10 };
+  assert.equal(score.scoutResult(rewind, 9.2, []), "waiting");
+  assert.equal(score.scoutResult(rewind, 9.8, [start(9.3, "far")]), "covered");
+  assert.equal(score.scoutResult(rewind, 10.4, [{ ...start(9.3, null), confidence: "missed serve" }]), "gap");
+  assert.equal(score.scoutResult({ ...rewind, last: 10.2 }, 10.8, [start(10.6, "far")]), "gap");
+  assert.equal(score.scoutResult(rewind, 9.8, [{ type: "rally_resume", t: 9.5 }]), "gap");
+  assert.equal(score.scoutResult(rewind, 11, [start(9.3, "far")]), "gap");
+  assert.equal(score.scoutResult({ ...rewind, last: 12.5 }, 13.1, []), "gap");
+  assert.equal(score.scoutResult(null, 9.8, [start(9.3, "far")]), "gap");
+});

@@ -54,6 +54,17 @@ const VBT_SCORE = (() => {
     return `Near ${unknown ? "?" : score.near} · Far ${unknown ? "?" : score.far}`;
   }
 
-  return { at, add, display };
+  function scoutResult(rewind, time, events) {
+    if (!rewind || time > rewind.airborne + 3 || time < rewind.last - 0.1 || time - rewind.last > 1.5) return "gap";
+    if (events.some(e => e.type === "score_gap" || e.type === "rally_resume" ||
+      (e.type === "rally_end" && e.t >= rewind.from))) return "gap";
+    const serve = events.find(e => e.type === "serve_start");
+    if (!serve) return "waiting";
+    // A serve from a later ball cannot vouch for the skipped time.
+    return serve.confidence !== "missed serve" && serve.t >= rewind.from - 0.1 &&
+      serve.t <= rewind.airborne + 0.25 ? "covered" : "gap";
+  }
+
+  return { at, add, display, scoutResult };
 })();
 if (typeof module !== "undefined") module.exports = VBT_SCORE;

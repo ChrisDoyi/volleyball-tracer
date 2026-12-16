@@ -116,7 +116,7 @@ def detect_net(img_bgr: np.ndarray, debug: list | None = None):
                 continue  # plain floor between two court lines, not a net
             ext = [min(top[0], bot[0]), 0, max(top[2], bot[2]), 0]
             ext[1], ext[3] = _y_at(top, ext[0]), _y_at(top, ext[2])
-            score = length / w * (0.2 + min(mesh, 0.3)) * _aspect_fit(gap / length) * _placement(top, h)
+            score = length / w * (0.2 + min(mesh, 0.3)) * _aspect_fit(gap / length) * _placement(top, h) * _framing(ext, w, h)
             if debug is not None:
                 debug.append((round(score, 3), "pair", [round(v / s, 3) for v, s in zip(ext, (w, h, w, h))], round(mesh, 2), round(gap / length, 3)))
             if best is None or score > best[0]:
@@ -126,7 +126,7 @@ def detect_net(img_bgr: np.ndarray, debug: list | None = None):
         est = _top_from_mesh(tex, edges, top, tlen, h)
         if est is not None:
             line, mesh = est
-            score = 0.7 * tlen / w * (0.2 + min(mesh, 0.3)) * _placement(line, h)
+            score = 0.7 * tlen / w * (0.2 + min(mesh, 0.3)) * _placement(line, h) * _framing(line, w, h)
             if debug is not None:
                 debug.append((round(score, 3), "mesh", [round(v / s, 3) for v, s in zip(line, (w, h, w, h))], round(mesh, 2), round(_y_at(top, w / 2) / h, 3)))
             if best is None or score > best[0]:
@@ -198,6 +198,19 @@ def _mesh(edges, top, bot, lo, hi):
 def _aspect_fit(ratio):
     """1 when the gap between the tapes is the net's usual share of its length."""
     return math.exp(-0.5 * ((ratio - NET_ASPECT * 1.1) / 0.035) ** 2)
+
+
+def _framing(line, w, h):
+    """From behind the end line the whole net is in the picture, level or
+    nearly so: a line running off both sides of the picture (a balcony, a
+    banner) or tilted steeply (a railing seen at an angle) is less likely."""
+    x1, y1, x2, y2 = line
+    f = 1.0
+    off = int(x1 < 0.03 * w) + int(x2 > 0.97 * w)
+    f *= (1.0, 0.85, 0.5)[off]
+    tilt = math.degrees(abs(math.atan2(y2 - y1, x2 - x1)))
+    f *= math.exp(-0.5 * (tilt / 4.0) ** 2)
+    return f
 
 
 def _placement(line, h):

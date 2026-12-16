@@ -183,3 +183,52 @@
 .vbt-ask.vbt-show {
   display: flex;
 }
+.vbt-btn.vbt-on {
+  background: rgba(6, 214, 160, 0.85);
+  border-color: rgba(6, 214, 160, 1);
+  color: #002b20;
+}
+.vbt-card {
+  position: absolute;
+  left: 50%;
+  bottom: 72px;
+  transform: translateX(-50%) translateY(8px);
+  z-index: 2001;
+  padding: 8px 14px;
+  border-radius: 12px;
+  background: rgba(0, 0, 0, 0.72);
+  color: #fff;
+  font: 14px/1.35 system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
+  text-align: center;
+  white-space: nowrap;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 0.35s, transform 0.35s;
+}
+.vbt-card.vbt-show {
+  opacity: 1;
+  transform: translateX(-50%) translateY(0);
+}
+.vbt-card .c1 {
+  font-weight: 600;
+}
+.vbt-card .c2 {
+  color: #ffd166;
+  font-size: 13px;
+}
+.vbt-side .clip {
+  margin-left: auto;
+  padding-left: 10px;
+  color: #ffd166;
+  cursor: pointer;
+  opacity: 0.85;
+}
+.vbt-side .clip:hover {
+  opacity: 1;
+  text-decoration: underline;
+}
+.vbt-side .keys {
+  margin-top: 8px;
+  color: rgba(255, 255, 255, 0.55);
+  font-size: 11px;
+}

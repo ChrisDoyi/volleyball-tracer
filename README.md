@@ -42,10 +42,13 @@ It prints `Listening on ws://127.0.0.1:8765` when ready.
 2. The net is found automatically a second or two after the video starts
    playing (the pill says "net (auto) ✓"). If it's wrong or missing, click
    **Set net** and click the two ends of the net, or **Auto net** to retry.
-   Saved per video. With a side-on camera the net lets the tracer count
-   touches per side and fade tracers when the ball crosses. With a camera
-   behind the end line, crossings can't be told from the picture yet, so
-   labels follow the usual rally order.
+   Saved per video. The net lets the tracer count touches per side, spot
+   blocks, and fade tracers when the ball crosses. With a camera behind the
+   end line (the net runs across the picture) it tells the sides apart by the
+   ball's size: a ball the size it would be at the net is at the net, bigger
+   is the near side, smaller the far side. That needs the volleyball model
+   (`--model volleyball`); the basic motion detector can't measure the ball,
+   so labels then follow the usual rally order.
 3. Play. Tracers fade after the next touch or net crossing. Fade time and line
    width are in the extension's settings.
 
@@ -121,7 +124,7 @@ python tools/synthetic.py synthetic.mp4   # makes a test video
 - [x] Touch detection, net crossing, rule-based touch colours, air time
 - [x] Pre-analyze mode for slower computers, saved per video
 - [x] Automatic net detection (net tapes and antennas; centre line for side views)
-- [ ] Net crossings for end-line cameras (use the ball's size to tell which side it's on)
+- [x] Net crossings and blocks for end-line cameras (from the ball's size)
 - [ ] Tune on real indoor fixed-camera matches
 - [ ] Volleyball-trained ball model (TrackNetV3 or YOLO) on the RTX 3080
 - [ ] Court calibration (click 4 corners) for set and spike speed

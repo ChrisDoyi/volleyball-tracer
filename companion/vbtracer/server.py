@@ -55,7 +55,7 @@ class Session:
         if abs(self.tracker.cfg.aspect - w / h) > 1e-3:
             self.tracker.cfg.aspect = w / h
         cands = self.detector(frame)
-        self.last_cands = [[round(c.x, 4), round(c.y, 4), round(c.score, 2)] for c in cands[:30]]
+        self.last_cands = [[round(c.x, 4), round(c.y, 4), round(c.score, 2), round(c.size, 4)] for c in cands[:30]]
         return self.tracker.update(t, cands)
 
 

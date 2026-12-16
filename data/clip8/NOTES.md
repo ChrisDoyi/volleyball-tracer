@@ -1,8 +1,8 @@
-# clip8: Canada vs Italy friendly, full game 4k60p (Gatineau)
+﻿# clip8: Canada vs Italy friendly, full game 4k60p (Gatineau)
 
 - YouTube: https://www.youtube.com/watch?v=W-O9dfvAvBs  (stretch 2:00-5:00; times in the files are from the start of the stretch)
 - Video: 1280x720, 59.9401 fps, 10790 frames (180.0 s)
-- Camera: low (about head height) on the floor right behind the end line; near players very large and often block the view; small drifts between windows
+- Camera: low (about head height) on the floor right behind the end line; near players very large and often block the view; the camera PANS and drifts (not fixed; the 20 s window is a blur), so the net position changes
 - Ball: Mikasa V200W (yellow/blue)
 - Lighting / scene: bright, even modern gym; dark blue wall behind the net, many lines of other sports on the floor
 - Level: senior international men (friendly)

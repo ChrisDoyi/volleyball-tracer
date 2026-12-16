@@ -17,6 +17,7 @@ from .tracker import Candidate
 
 
 class MotionDetector:
+    start_score = 0.0  # scores are shape-based, no confidence to gate on
     def __init__(self, diff_threshold: int = 18, min_area: float = 4, max_area_frac: float = 0.0025):
         self.diff_threshold = diff_threshold
         self.min_area = min_area
@@ -68,6 +69,8 @@ class MotionDetector:
 
 
 class YoloDetector:
+    # Low-confidence sightings may continue a track, but starting one needs this much.
+    start_score = 0.25
     def __init__(self, model_path: str = "yolo11n.pt", conf: float = 0.05, imgsz: int | None = None, device=None):
         from ultralytics import YOLO  # optional dependency
 

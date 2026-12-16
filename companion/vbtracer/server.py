@@ -28,7 +28,7 @@ SLOW_MS = 0  # testing aid: pretend each frame takes this much longer
 class Session:
     def __init__(self, detector_factory):
         self.detector = detector_factory()
-        self.tracker = Tracker(TrackerConfig())
+        self.tracker = Tracker(TrackerConfig(start_score=getattr(self.detector, "start_score", 0.0)))
         self.debug = False
         self.frames = 0
         self.last_cands = []

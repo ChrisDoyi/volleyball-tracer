@@ -35,8 +35,9 @@ def rally_track(start_t: float, fps: float):
     t0 = start_t
     for label, x1, y1, dur in RALLY:
         touches.append((t0, label))
-        vy = (y1 - y0 - 0.5 * G * dur * dur) / dur
         n = int(round(dur * fps))
+        dur = n / fps  # whole frames, so each flight ends exactly at the next touch
+        vy = (y1 - y0 - 0.5 * G * dur * dur) / dur
         for k in range(n):
             tt = k / fps
             samples.append((t0 + tt, x0 + (x1 - x0) * tt / dur, y0 + vy * tt + 0.5 * G * tt * tt))

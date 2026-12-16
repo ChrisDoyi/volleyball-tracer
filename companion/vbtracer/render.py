@@ -53,6 +53,10 @@ class Overlay:
                 s = self.segs.get(ev["seg"])
                 if s is not None:
                     s["end"] = ev["t"]
+            elif typ == "trim":
+                s = self.segs.get(ev["seg"])
+                if s is not None:
+                    s["pts"] = [p for p in s["pts"] if p[0] <= ev["t"]]
             elif typ == "label":
                 s = self.segs.get(ev["seg"])
                 if s is not None:

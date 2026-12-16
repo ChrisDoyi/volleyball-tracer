@@ -56,7 +56,7 @@
   let clipPlan = null; // { r, list, from, until, previewUntil }
   let cardEl = null; // end-of-rally summary card
   let live = newStore();
-  const seqTarget = new Map(); // seq -> store the result belongs to
+  const seqTarget = new Map(); // seq -> store and scout state when the frame was sent
 
   let net = null; // [[x1,y1],[x2,y2]] normalized
   let picking = null;
@@ -91,6 +91,7 @@
   let scorePanel = null;
   let scoreText = null;
   let scoreCoverage = 0;
+  let scoreRewind = null;
   let scoreEvents = [];
   let scoreChanges = null;
 
@@ -125,7 +126,10 @@
     if ("labelTouches" in changes) loadLabels();
     if ("skipDead" in changes) {
       if (skipBtn) skipBtn.classList.toggle("vbt-on", !!settings.skipDead);
-      if (!settings.skipDead) stopFastForward();
+      if (!settings.skipDead) {
+        scoreRewind = null;
+        stopFastForward();
+      }
     }
     if (!settings.enabled) live = newStore();
     renderSide(true);
@@ -170,6 +174,8 @@
   }
 
   function reconnect() {
+    scoreRewind = null;
+    if (ff) ff.scoreScout = null;
     connected = false;
     inflight = 0;
     if (port) port.postMessage({ type: "connect", server: settings.server });
@@ -198,7 +204,9 @@
         lastCaptureMode = null;
       }
       if (!connected) {
-        setTimeout(reconnect, 3000);
+        scoreRewind = null;
+        if (ff) ff.scoreScout = null;
+        setTimeout(() => { if (!connected) reconnect(); }, 3000);
       }
       setStatus();
     } else if (msg.type === "net_result") {
@@ -218,8 +226,13 @@
       lastMs = msg.ms;
       framesDone++;
       if (msg.cands) debugInfo = { cands: msg.cands, tracking: msg.tracking, t: msg.t };
-      const store = seqTarget.get(msg.seq) || live;
-      if (seqTarget.has(msg.seq) && store === live && !ff && !recording) {
+      const request = seqTarget.get(msg.seq);
+      const store = request?.store || live;
+      if (store === live && request?.scout && request.scout === ff && ff.scoreScout) {
+        if (msg.t - ff.scoreScout.last > 1.5) ff.scoreScout = null;
+        else ff.scoreScout.last = msg.t;
+      }
+      if (request && !request.scout && store === live && !ff && !recording) {
         observeScore(msg.t, msg.events || []);
       }
       seqTarget.delete(msg.seq);
@@ -607,6 +620,7 @@
   function onSeek() {
     if (ownSeek) ownSeek = false;
     else {
+      scoreRewind = null;
       if (ff && !recording) stopFastForward(); // the viewer took over
       ffCheck = null;
     }
@@ -655,6 +669,7 @@
     loadLabels();
     scoreEvents = [];
     scoreCoverage = 0;
+    scoreRewind = null;
     scoreChanges = null;
     chrome.storage.local.get("score:" + key, (data) => {
       if (!video || key !== videoKey()) return;
@@ -684,7 +699,13 @@
   }
 
   function observeScore(t, events) {
-    if (t > scoreCoverage + 1.5) {
+    const result = VBT_SCORE.scoutResult(scoreRewind, t, events);
+    if (result === "waiting") {
+      scoreRewind.last = Math.max(scoreRewind.last, t);
+      return;
+    }
+    scoreRewind = null;
+    if (result !== "covered" && t > scoreCoverage + 1.5) {
       VBT_SCORE.add(scoreEvents, { type: "score_gap", t: scoreCoverage + 1.5, why: "untracked video" });
     }
     scoreCoverage = Math.max(scoreCoverage, t);
@@ -1557,12 +1578,12 @@
     const data = grabJpeg();
     if (!data) return false;
     const s = ++seq;
-    seqTarget.set(s, store);
+    const scout = ff && !ff.needEnd && store === live ? ff : null;
+    seqTarget.set(s, { store, scout });
     if (seqTarget.size > 500) seqTarget.delete(seqTarget.keys().next().value);
     inflight++;
     lastSendAt = performance.now();
-    const scout = !!(ff && !ff.needEnd && store === live);
-    return send({ type: "frame", t, seq: s, jpeg: data, scout });
+    return send({ type: "frame", t, seq: s, jpeg: data, scout: !!scout });
   }
 
   function onFrame(t) {
@@ -2026,7 +2047,7 @@
     ffPending = null;
     if (p.r) showRallyCard(p.r, p.list, p.endT, touchLog);
     if (!settings.skipDead || video.paused || recording || replay || ff) return;
-    startFastScout(p.endT, video.currentTime);
+    startFastScout(p.endT, video.currentTime, true);
   }
 
   function onLiveRallyResume() {
@@ -2073,10 +2094,12 @@
   // ] with no later rally known yet (live): play at double speed until the
   // current rally ends and the next serve is seen, then back up to it.
   function fastForwardToNextRally() {
+    scoreRewind = null;
     const now = video.currentTime;
     const open = [...rallyLog].reverse().find((r) => r.t <= now + 0.1);
     const midRally = !!open && !open.closed && lastLiveFlight != null && now - lastLiveFlight < 4;
     if (!ff) ff = { prevRate: video.playbackRate || 1 };
+    ff.scoreScout = null;
     ff.endT = midRally ? null : now;
     ff.floor = midRally ? null : now;
     ff.needEnd = midRally;
@@ -2099,8 +2122,10 @@
     }
   }
 
-  function startFastScout(endT, floor) {
+  function startFastScout(endT, floor, afterRallyEnd = false) {
+    scoreRewind = null;
     if (!ff) ff = { prevRate: video.playbackRate || 1 };
+    ff.scoreScout = afterRallyEnd && floor <= scoreCoverage + 1.5 ? { last: floor } : null;
     ff.endT = endT;
     ff.floor = floor;
     ff.needEnd = false;
@@ -2116,8 +2141,15 @@
     if (t < (ff.floor ?? ff.endT) + 0.3) return;
     const samePoint = ff.endT != null && t < ff.endT + FF_SAME_POINT;
     const target = Math.max(ff.floor ?? ff.endT + 0.5, t - 2.5);
+    // Only a continuous, automatic scout can vouch for the skipped time.
+    // A known serve before the rewind target means we scouted past a rally.
+    const rewinding = video.currentTime - target > 0.3;
+    if (rewinding && !samePoint && ff.scoreScout &&
+        !scoreEvents.some(e => e.type === "serve_start" && e.t > ff.floor && e.t < target - 0.1)) {
+      scoreRewind = { from: target, last: target, airborne: t };
+    }
     stopFastForward();
-    if (video.currentTime - target > 0.3) {
+    if (rewinding) {
       rallyLog = rallyLog.filter((r) => r.t < target - 0.1);
       ownSeek = true;
       waitForServe = !samePoint;
@@ -2160,7 +2192,10 @@
   function setSkipDead(on) {
     settings.skipDead = on;
     chrome.storage.sync.set({ skipDead: on });
-    if (!on) stopFastForward();
+    if (!on) {
+      scoreRewind = null;
+      stopFastForward();
+    }
     if (skipBtn) skipBtn.classList.toggle("vbt-on", on);
     flashStatus(on ? "Rallies only: skipping the time between points" : "Rallies only: off", 2500);
   }

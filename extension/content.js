@@ -1,9 +1,7 @@
 // Volleyball Tracer overlay: grabs frames from the page's video, sends them to
 // the helper app, and draws the returned ball path on top of the video.
 //
-// Frames are traced live as the video plays. (The pre-analyzed playback code
-// below is no longer reachable from the player: scanning ahead couldn't run
-// much faster than the video itself.)
+// Frames are traced live as the video plays.
 (() => {
   "use strict";
 
@@ -15,7 +13,6 @@
   let hud = null;
   let side = null;
   let statusEl = null;
-  let cover = null;
 
   let port = null;
   let connected = false;
@@ -30,7 +27,7 @@
   let framesDone = 0;
   let debugInfo = null; // latest detections from the helper app (debug view)
 
-  const newStore = () => ({ segments: new Map(), flights: [], rallies: [], speeds: new Map(), heights: new Map(), tags: [], idOffset: 0, maxId: 0 });
+  const newStore = () => ({ segments: new Map(), flights: [], rallies: [], speeds: new Map(), heights: new Map(), tags: [] });
   // Live tracking is redone after every seek, so rallies and averages seen live
   // are kept here for the whole video.
   let rallyLog = [];
@@ -58,10 +55,7 @@
   let clipBox = null; // "save this rally" dialog: start, end, tracers or raw
   let clipPlan = null; // { r, list, from, until, previewUntil }
   let cardEl = null; // end-of-rally summary card
-  let lastDrawT = null; // video time at the previous frame (to notice rallies ending in pre-analyzed playback)
   let live = newStore();
-  let cache = null; // {start, end, store}: pre-analyzed range of this video
-  let analyzing = null; // {start, end, store, prevMuted, prevRate, lastSeq, done}
   const seqTarget = new Map(); // seq -> store the result belongs to
 
   let net = null; // [[x1,y1],[x2,y2]] normalized
@@ -103,11 +97,6 @@
   });
   chrome.storage.onChanged.addListener((changes, area) => {
     if (area === "local") {
-      const key = "cache:" + videoKey();
-      if (key in changes && !changes[key].newValue) {
-        cache = null;
-        setStatus();
-      }
       if ("netmem" in changes) {
         // Another tab (or the popup's Forget) changed the remembered gyms.
         const v = changes.netmem.newValue;
@@ -196,7 +185,6 @@
         lastCaptureMode = null;
       }
       if (!connected) {
-        if (analyzing) finishAnalysis(true);
         setTimeout(reconnect, 3000);
       }
       setStatus();
@@ -217,13 +205,7 @@
       if (msg.cands) debugInfo = { cands: msg.cands, tracking: msg.tracking, t: msg.t };
       const store = seqTarget.get(msg.seq) || live;
       seqTarget.delete(msg.seq);
-      if (analyzing && store === analyzing.store) analyzing.framesBack = (analyzing.framesBack || 0) + 1;
       applyEvents(msg.events || [], store);
-      if (analyzing && analyzing.done && inflight === 0) completeAnalysis();
-      else if (analyzing && analyzing.waiting && inflight <= 2) {
-        analyzing.waiting = false;
-        video.play().catch(() => {});
-      }
       setStatus();
     }
   }
@@ -263,13 +245,10 @@
     if (!store.speeds) store.speeds = new Map();
     if (!store.heights) store.heights = new Map();
     for (const ev of events) {
-      // Segment ids restart when the helper resets; keep pre-analyzed ones apart.
-      const id = ev.seg != null ? ev.seg + store.idOffset : null;
-      if (id != null) store.maxId = Math.max(store.maxId, id);
+      const id = ev.seg != null ? ev.seg : null;
       switch (ev.type) {
         case "reset":
           if (store === live) store.segments.clear();
-          else store.idOffset = store.maxId + 1;
           break;
         case "rally_end": {
           if (ralliesFrozen(store)) break;
@@ -493,14 +472,6 @@
     if (store === live && store.tags.length > 8) store.tags.shift();
   }
 
-  function inCache(t) {
-    return !!cache && t >= cache.start - 0.05 && t <= cache.end;
-  }
-
-  function activeStore(t) {
-    return inCache(t) ? cache.store : live;
-  }
-
   // ------------------------------------------------------------- page setup
   function findVideo() {
     return document.querySelector("video.html5-main-video") || document.querySelector("video");
@@ -546,7 +517,7 @@
       startCourtPick();
     });
     skipBtn = el("button", "vbt-btn", "Rallies only");
-    skipBtn.title = "Skip the time between points (G). Fast-forwards until the next serve; instant when pre-analyzed.";
+    skipBtn.title = "Skip the time between points (G). Fast-forwards until the next serve.";
     skipBtn.classList.toggle("vbt-on", !!settings.skipDead);
     skipBtn.addEventListener("click", (e) => {
       e.stopPropagation();
@@ -592,7 +563,6 @@
 
   function detach() {
     if (!video) return;
-    if (analyzing) finishAnalysis(true);
     if (picking) stopPicking();
     if (courtPick || courtCheck) stopCourtPick(false);
     video.removeEventListener("seeking", onSeek);
@@ -606,18 +576,16 @@
     ffPending = null;
     stopChoosing();
     closeClipBox();
-    for (const n of [canvas, hud, side, cover, netAsk, cardEl, courtBox]) n && n.remove();
-    video = canvas = ctx = hud = side = statusEl = cover = netAsk = cardEl = skipBtn = courtBox = null;
+    for (const n of [canvas, hud, side, netAsk, cardEl, courtBox]) n && n.remove();
+    video = canvas = ctx = hud = side = statusEl = netAsk = cardEl = skipBtn = courtBox = null;
     netAskText = netYesBtn = netNoBtn = null;
     live = newStore();
     rallyLog = [];
     statsLog = {};
     touchLog = [];
-    cache = null;
   }
 
   function onSeek() {
-    if (analyzing) return;
     if (ownSeek) ownSeek = false;
     else {
       if (ff && !recording) stopFastForward(); // the viewer took over
@@ -625,14 +593,12 @@
     }
     ffPending = null;
     lastLiveFlight = null;
-    lastDrawT = null;
     live = newStore();
     lastCaptureMode = null; // the next live frame resets the tracker
     renderSide(true);
   }
 
   function onNewMedia() {
-    if (analyzing) return;
     live = newStore();
     rallyLog = [];
     statsLog = {};
@@ -651,7 +617,6 @@
 
   function loadVideoData() {
     const key = videoKey();
-    cache = null;
     court = null;
     courtLines = null;
     chrome.storage.local.get(["net:" + key, "cache:" + key, "court:" + key], (o) => {
@@ -667,9 +632,7 @@
       netDetect = { tries: 0, results: [], busy: false, gaveUp: false, nextAt: 0 };
       if (net && netAuto && !saved.ok) showNetAsk();
       else hideNetAsk();
-      // Pre-analyze is gone (it could never beat real time by much: the
-      // browser has to play the video to hand over its frames). Old scans
-      // are dropped to free the space.
+      // Free space used by scans from older versions.
       if (o["cache:" + key]) chrome.storage.local.remove("cache:" + key);
       sendConfig();
       setStatus();
@@ -729,11 +692,6 @@
     if (netFromMem) forgetMem(netFromMem); // the remembered net was wrong for this video
     netFromMem = null;
     rememberNet(net);
-    // A new net changes the labels, so saved analysis is out of date.
-    if (cache) {
-      cache = null;
-      chrome.storage.local.remove("cache:" + videoKey());
-    }
     showNetUntil = performance.now() + 2500;
     sendConfig();
     send({ type: "reset" });
@@ -877,7 +835,7 @@
     } else if (net) rememberNet(net);
     showCourtUntil = performance.now() + 2500;
     stopCourtPick();
-    flashStatus(cache ? "Court marked ✓ Speeds from here on (pre-analyze again for speeds in the analyzed part)" : "Court marked ✓ Ball speeds on", 4500);
+    flashStatus("Court marked ✓ Ball speeds on", 4500);
     renderSide(true);
   }
 
@@ -1121,10 +1079,6 @@
       d.forced = false;
       d.gaveUp = true; // done for this video
       chrome.storage.local.set({ ["net:" + videoKey()]: { p: net, auto: true, alts: netAlts } });
-      if (cache) {
-        cache = null;
-        chrome.storage.local.remove("cache:" + videoKey());
-      }
       sendConfig();
       send({ type: "reset" });
       lastCaptureMode = null;
@@ -1166,11 +1120,6 @@
     net = p;
     netAuto = !!saved.auto;
     chrome.storage.local.set({ ["net:" + videoKey()]: { p, ...saved } });
-    // A new net changes the labels, so saved analysis is out of date.
-    if (cache) {
-      cache = null;
-      chrome.storage.local.remove("cache:" + videoKey());
-    }
     sendConfig();
     send({ type: "reset" });
     lastCaptureMode = null;
@@ -1419,12 +1368,7 @@
 
   function onFrame(t) {
     maybeDetectNet();
-    if (analyzing) return analysisFrame(t);
     if (!settings.enabled || !connected || protectedVideo || !video || video.paused) return;
-    if (inCache(t)) {
-      lastCaptureMode = "cache";
-      return;
-    }
     if (inflight >= 2) {
       // Helper app is busy: skip this frame. Unstick if a reply got lost.
       if (performance.now() - lastSendAt > 2000) inflight = 0;
@@ -1437,204 +1381,6 @@
       lastCaptureMode = "live";
     }
     sendFrame(t, live);
-  }
-
-  // ------------------------------------------------------------ pre-analyze
-  function startAnalysis(len) {
-    if (analyzing || !video) return;
-    if (!connected) {
-      flashStatus("Start the helper app first");
-      return;
-    }
-    if (protectedVideo) return;
-    const start = video.currentTime;
-    const dur = isFinite(video.duration) ? video.duration : start + 600;
-    const end = len === "all" ? dur : Math.min(dur, start + parseFloat(len));
-    if (end - start < 2) return;
-
-    analyzing = {
-      start,
-      end,
-      store: newStore(),
-      prevMuted: video.muted,
-      prevRate: video.playbackRate,
-      rate: 1,
-      lastAdjust: performance.now(),
-      done: false,
-      startedAt: performance.now(),
-    };
-    showCover();
-    // The frame callback stops firing at the end of the video, so also watch for that.
-    analyzing.watch = setInterval(() => {
-      const a = analyzing;
-      if (!a || a.done || !video) return;
-      if (video.ended || video.currentTime >= a.end - 0.05) analysisFrame(a.end);
-      else if (video.paused && !video.seeking && !a.waiting) video.play().catch(() => {});
-      else if (a.waiting && inflight <= 2) {
-        a.waiting = false;
-        video.play().catch(() => {});
-      }
-    }, 500);
-    sendConfig();
-    send({ type: "reset" });
-    lastCaptureMode = null;
-    video.muted = true;
-    video.playbackRate = 1;
-    video.play().catch(() => {});
-  }
-
-  function analysisFrame(t) {
-    const a = analyzing;
-    if (a.done || !video) return;
-    if (t >= a.end || video.ended) {
-      a.done = true;
-      video.pause();
-      if (inflight === 0) completeAnalysis();
-      else setTimeout(() => analyzing === a && completeAnalysis(), 5000);
-      return;
-    }
-    // Scan as fast as possible without ever skipping frames: every gap in
-    // the frames makes the tracer lose the ball.
-    const nowMs = performance.now();
-    const gap = a.prevT != null ? t - a.prevT : 0;
-    a.prevT = t;
-    if (gap > 1.7 / 30 && nowMs - a.lastAdjust > 150) {
-      // The browser is showing frames faster than we can grab them: slow down.
-      a.rate = Math.max(0.25, a.rate * 0.8);
-      video.playbackRate = a.rate;
-      a.lastAdjust = nowMs;
-    } else if (inflight <= 2 && gap <= 1.2 / 30 && nowMs - a.lastAdjust > 500) {
-      // Capped at 2x: YouTube lowers the picture quality when playing much faster.
-      a.rate = Math.min(2, a.rate * 1.15);
-      video.playbackRate = a.rate;
-      a.lastAdjust = nowMs;
-    }
-    if (inflight >= 6) {
-      // Helper app is behind: pause until it catches up instead of dropping frames.
-      video.pause();
-      a.waiting = true;
-    }
-    // 30 frames a second is plenty for tracing and doubles the scan speed of 60 fps video.
-    if (a.lastT != null && t - a.lastT < 1 / 35) return;
-    a.lastT = t;
-    sendFrame(t, a.store);
-    updateCover(t);
-  }
-
-  function completeAnalysis() {
-    const a = analyzing;
-    if (!a) return;
-    const touches = a.store.flights.length;
-    if (a.store.segments.size === 0) {
-      // Nothing found: don't save, so live tracing still works on this part.
-      finishAnalysis(false);
-      flashStatus(`Pre-analyze found no ball (${a.framesBack || 0} frames checked); using live mode`, 8000);
-      return;
-    }
-    cache = { start: a.start, end: a.end, store: a.store };
-    chrome.storage.local.set({ ["cache:" + videoKey()]: serializeCache(cache) });
-    finishAnalysis(false);
-    flashStatus(`Pre-analyzed: ${touches} touches found`, 6000);
-  }
-
-  function finishAnalysis(cancelled) {
-    const a = analyzing;
-    analyzing = null;
-    if (a) clearInterval(a.watch);
-    if (!a || !video) return;
-    hideCover();
-    video.muted = a.prevMuted;
-    video.playbackRate = a.prevRate || 1;
-    video.currentTime = a.start;
-    lastCaptureMode = null;
-    if (!cancelled) video.play().catch(() => {});
-    else video.pause();
-    renderSide(true);
-    setStatus();
-  }
-
-  function serializeCache(c) {
-    const segs = [];
-    for (const [id, s] of c.store.segments) {
-      const flat = [];
-      for (const p of s.pts) flat.push(+p.t.toFixed(3), +p.x.toFixed(4), +p.y.toFixed(4));
-      segs.push([id, s.label, s.end, flat, s.flight, s.piece ?? null, s.kmh ?? null, s.peak ?? null, s.kmhAt ?? null]);
-    }
-    // v2: speeds come from the marked court's 3D fit (v1's were rough guesses).
-    return { v: 2, start: c.start, end: c.end, segs, flights: c.store.flights };
-  }
-
-  function deserializeCache(d) {
-    if (!d || (d.v !== 1 && d.v !== 2)) return null;
-    const store = newStore();
-    const firstOf = new Map();
-    for (const [id, label, end, flat, flight, piece, savedKmh, peak, kmhAt] of d.segs) {
-      const kmh = d.v === 2 ? savedKmh : null;
-      const pts = [];
-      for (let i = 0; i + 2 < flat.length; i += 3) pts.push({ t: flat[i], x: flat[i + 1], y: flat[i + 2] });
-      const seg = { label, end, pts, flight: flight ?? id, piece: piece ?? undefined, kmh: kmh ?? undefined, kmhAt: kmhAt ?? undefined, peak: peak ?? undefined };
-      store.segments.set(id, seg);
-      if (kmh != null) {
-        store.speeds.set(seg.flight, kmh);
-        const f = firstOf.get(seg.flight);
-        if (pts.length && (!f || pts[0].t < f.pts[0].t)) firstOf.set(seg.flight, seg);
-      }
-      if (peak != null) store.heights.set(flight ?? id, peak);
-    }
-    for (const seg of firstOf.values()) addSpeedTag(store, seg, seg.kmh, seg.kmhAt ?? seg.end ?? seg.pts[0].t);
-    store.tags.sort((a, b) => a.at - b.at);
-    store.flights = (d.flights || []).map((f) => (d.v === 2 ? f : { ...f, kmh: undefined })).filter((f) => f.air != null || f.kmh != null);
-    // Rallies: flights that start with a serve, in time order.
-    const firsts = new Map();
-    for (const seg of store.segments.values()) {
-      if (!seg.pts.length) continue;
-      const f = firsts.get(seg.flight);
-      if (!f || seg.pts[0].t < f.t) firsts.set(seg.flight, { t: seg.pts[0].t, label: seg.label });
-    }
-    for (const [flight, f] of [...firsts].sort((a, b) => a[0] - b[0])) {
-      noteRally(store.rallies, { t: flight, flight, label: f.label });
-    }
-    return { start: d.start, end: d.end, store };
-  }
-
-  function showCover() {
-    cover = el("div", "vbt-cover");
-    const box = el("div", "vbt-cover-box");
-    const title = el("div", "vbt-cover-title", "Analyzing video…");
-    const bar = el("div", "vbt-bar");
-    const fill = el("div", "vbt-bar-fill");
-    bar.appendChild(fill);
-    const info = el("div", "vbt-cover-info", "Starting…");
-    const cancel = el("button", "vbt-btn", "Cancel");
-    cancel.addEventListener("click", (e) => {
-      e.stopPropagation();
-      finishAnalysis(true);
-    });
-    box.append(title, bar, info, cancel);
-    cover.appendChild(box);
-    cover.addEventListener("click", (e) => e.stopPropagation());
-    container.appendChild(cover);
-    cover._fill = fill;
-    cover._info = info;
-  }
-
-  function updateCover(t) {
-    if (!cover || !analyzing) return;
-    const a = analyzing;
-    const frac = Math.min(1, Math.max(0, (t - a.start) / (a.end - a.start)));
-    cover._fill.style.width = (frac * 100).toFixed(1) + "%";
-    const elapsed = (performance.now() - a.startedAt) / 1000;
-    let info = `${Math.round(frac * 100)}%  ·  ${a.rate.toFixed(1)}× speed  ·  ${a.store.flights.length} touches so far`;
-    if (frac > 0.03 && elapsed > 2) {
-      const left = Math.max(0, (elapsed / frac) * (1 - frac));
-      info += `  ·  about ${left < 60 ? Math.ceil(left) + " s" : Math.ceil(left / 60) + " min"} left`;
-    }
-    cover._info.textContent = info;
-  }
-
-  function hideCover() {
-    if (cover) cover.remove();
-    cover = null;
   }
 
   // ------------------------------------------------------- smooth flights
@@ -1715,7 +1461,6 @@
     };
   }
 
-  let lastSideRender = 0;
 
   function draw() {
     requestAnimationFrame(draw);
@@ -1726,7 +1471,6 @@
     checkFastForward();
     checkPendingSkip();
     checkScoutResume();
-    if (settings.skipDead && !analyzing && !recording && !replay && !video.paused && inCache(video.currentTime)) skipCachedDeadTime();
     const r = contentRect();
     const dpr = window.devicePixelRatio || 1;
     const W = Math.round(r.width * dpr);
@@ -1740,10 +1484,10 @@
     canvas.style.width = r.width + "px";
     canvas.style.height = r.height + "px";
     ctx.clearRect(0, 0, W, H);
-    if (!settings.enabled || analyzing) return;
+    if (!settings.enabled) return;
 
     const now = video.currentTime;
-    const store = activeStore(now);
+    const store = live;
     const lw = Math.max(1.5, settings.lineWidth * dpr * (r.height / 720));
     ctx.lineCap = "round";
     ctx.lineJoin = "round";
@@ -1823,8 +1567,6 @@
       drawSpeedTags(store, now, W, H, dpr, r.height, hiddenTypes);
       drawPeakTags(store, now, W, H, dpr, r.height, hiddenTypes);
     }
-    if (store !== live) cachedRallyEvents(now);
-    lastDrawT = now;
 
     if (choosing) drawAlts(W, H, dpr);
     if (courtCheck) drawCourtLines({ lines: courtCheck.res.lines || [], net: courtCheck.res.net_lines || [] }, W, H, dpr);
@@ -1856,9 +1598,6 @@
         ctx.stroke();
       }
     }
-
-    // In pre-analyzed playback the air-time list follows the video time.
-    if (store !== live && performance.now() - lastSideRender > 250) renderSide(true);
   }
 
   // --------------------------------------------------------------- HUD bits
@@ -1894,12 +1633,6 @@
       dot = "bad";
       const left = Math.max(0, recording.until - (video ? video.currentTime : 0));
       text = `Recording rally clip${recording.raw ? " (raw)" : ""} · ${Math.ceil(left)} s left`;
-    } else if (analyzing) {
-      dot = "ok";
-      text = "Analyzing…";
-    } else if (video && inCache(video.currentTime)) {
-      dot = "ok";
-      text = "Pre-analyzed" + (net ? "" : " · no net set");
     } else if (!connected) {
       dot = "bad";
       text = "Helper app not running";
@@ -1919,18 +1652,10 @@
   }
 
   function currentFlights() {
-    if (video && inCache(video.currentTime)) {
-      const now = video.currentTime;
-      return cache.store.flights.filter((f) => f.t <= now).slice(-4).reverse();
-    }
     return live.flights.slice(-4).reverse();
   }
 
   function currentRallies() {
-    const now = video ? video.currentTime : 0;
-    // Pre-analyzed: the rallies up to here (no spoilers). Live: every rally
-    // watched so far, also after going back to an earlier one.
-    if (video && inCache(now)) return cache.store.rallies.filter((r) => r.t <= now + 0.1);
     return rallyLog;
   }
 
@@ -2019,7 +1744,7 @@
     ctx.textAlign = "start";
   }
 
-  // When did this rally's last flight end? (pre-analyzed rallies carry no rally_end)
+  // When did this rally's last flight end?
   function rallyEnd(store, r, list) {
     if (r.endT != null) return r.endT;
     const next = list.find((x) => x.t > r.t + 0.5);
@@ -2027,7 +1752,7 @@
     for (const sg of store.segments.values()) {
       if (sg.flight >= r.t - 0.05 && (!next || sg.flight < next.t - 0.05) && sg.end != null) end = Math.max(end, sg.end);
     }
-    if (r.closed || next || (cache && store === cache.store)) r.endT = end;
+    if (r.closed || next) r.endT = end;
     return end;
   }
 
@@ -2040,7 +1765,7 @@
 
   // ------------------------------------------------- end-of-rally summary
   function showRallyCard(r, list, endT, touchList) {
-    if (!settings.showCard || !container || analyzing || recording) return;
+    if (!settings.showCard || !container || recording) return;
     const n = list.indexOf(r) + 1;
     const ts = touchesIn(touchList, r.t, endT);
     let fastest = null;
@@ -2064,17 +1789,6 @@
     cardEl.classList.add("vbt-show");
     clearTimeout(cardEl._t);
     cardEl._t = setTimeout(() => cardEl && cardEl.classList.remove("vbt-show"), 4500);
-  }
-
-  // Pre-analyzed playback: show the card as each rally ends.
-  function cachedRallyEvents(now) {
-    if (lastDrawT == null || now < lastDrawT || now - lastDrawT > 0.5 || video.paused) return;
-    const list = cache.store.rallies;
-    for (const r of list) {
-      if (r.t > now) break;
-      const end = rallyEnd(cache.store, r, list) + 0.6;
-      if (lastDrawT < end && end <= now) showRallyCard(r, list, end - 0.6, cache.store.flights);
-    }
   }
 
   // ------------------------------------------- rallies only (skip dead time)
@@ -2108,8 +1822,7 @@
     if (!p || !video || video.currentTime < p.endT + FF_GRACE) return;
     ffPending = null;
     if (p.r) showRallyCard(p.r, p.list, p.endT, touchLog);
-    if (!settings.skipDead || video.paused || analyzing || recording || replay || ff) return;
-    if (inCache(video.currentTime)) return;
+    if (!settings.skipDead || video.paused || recording || replay || ff) return;
     startFastScout(p.endT, video.currentTime);
   }
 
@@ -2241,27 +1954,6 @@
     ff = null;
   }
 
-  function skipCachedDeadTime() {
-    const now = video.currentTime;
-    const list = cache.store.rallies;
-    if (!list.length) return;
-    for (const r of list) {
-      if (now >= r.t - 2.5 && now <= rallyEnd(cache.store, r, list) + 1.5) return; // in a rally
-    }
-    const next = list.find((r) => r.t - 2 > now);
-    if (next) {
-      // A ball back this soon after a point "ended" is the same point carrying on.
-      const prev = [...list].reverse().find((r) => r.t < next.t - 0.5);
-      if (prev && next.t - rallyEnd(cache.store, prev, list) < FF_SAME_POINT) return;
-    }
-    let target = null;
-    if (next && inCache(next.t)) target = next.t - 2;
-    else if (!next && cache.end - now > 3 && video.duration && video.duration - cache.end > 2) target = cache.end;
-    if (target == null || target - now < 1) return;
-    ownSeek = true;
-    video.currentTime = target;
-  }
-
   function setSkipDead(on) {
     settings.skipDead = on;
     chrome.storage.sync.set({ skipDead: on });
@@ -2282,17 +1974,11 @@
     e.stopPropagation();
     e.preventDefault();
     const now = video.currentTime;
-    const list = inCache(now) ? cache.store.rallies : rallyLog;
+    const list = rallyLog;
     if (k === "]") {
       const next = list.find((r) => r.t > now + 1.6);
       if (next) seekTo(next.t - 1.5);
-      else if (inCache(now) && (!video.duration || cache.end >= video.duration - 1)) flashStatus("That was the last rally", 2500);
-      else if (inCache(now)) {
-        // Past the last scanned rally: carry on live from the end of the scan.
-        ownSeek = true;
-        video.currentTime = cache.end + 0.1;
-        fastForwardToNextRally();
-      } else fastForwardToNextRally();
+      else fastForwardToNextRally();
     } else if (k === "[") {
       const prev = list.filter((r) => r.t < now - 2.5);
       if (prev.length) seekTo(prev[prev.length - 1].t - 1.5);
@@ -2327,7 +2013,7 @@
   const CLIP_AFTER = 0.75; // the ball is often still seen rolling for a moment
 
   function clipBounds(r, list) {
-    const store = inCache(r.t) ? cache.store : live;
+    const store = live;
     const next = list.find((x) => x.t > r.t + 0.5);
     let last = Math.max(r.end, r.lastBall || 0);
     for (const sg of store.segments.values()) {
@@ -2342,7 +2028,7 @@
   }
 
   function openClipBox(r, list) {
-    if (recording || !video || analyzing || !container) return;
+    if (recording || !video || !container) return;
     closeClipBox();
     stopFastForward();
     const b = clipBounds(r, list);
@@ -2455,7 +2141,7 @@
   }
 
   async function saveClip(r, opts) {
-    if (recording || !video || analyzing) return;
+    if (recording || !video) return;
     const { from, until, raw } = opts;
     const w = Math.min(1280, video.videoWidth || 1280);
     const h = Math.round((w * (video.videoHeight || 720)) / (video.videoWidth || 1280));
@@ -2543,8 +2229,6 @@
 
   function renderSide() {
     if (!side) return;
-    lastSideRender = performance.now();
-    if (video && cache) setStatus();
     side.style.display = settings.enabled && !settings.sideHidden && (settings.showLegend || settings.showStats) ? "" : "none";
     side.textContent = "";
     const hiddenTypes = settings.hiddenTypes || [];
@@ -2619,7 +2303,7 @@
       }
     }
     const touches = currentTouches();
-    if (settings.showSpeed && !court && !(video && inCache(video.currentTime) && cache.store.speeds.size)) {
+    if (settings.showSpeed && !court) {
       side.appendChild(el("div", "keys", "Ball speeds: click Mark court (once per gym)"));
     }
     if (settings.showSpeed) {
@@ -2648,7 +2332,7 @@
     const rallies = currentRallies();
     if (rallies.length) {
       side.appendChild(el("h4", null, "Rallies (click to watch)"));
-      const all = video && inCache(video.currentTime) ? cache.store.rallies : rallyLog;
+      const all = rallyLog;
       for (const r of rallies.slice(-5).reverse()) {
         const line = el("div", "row");
         line.append(el("span", "play", "▶"), document.createTextNode(`${fmtTime(r.t)} · ${r.touches} touch${r.touches === 1 ? "" : "es"}`));
@@ -2675,10 +2359,6 @@
   }
 
   function currentTouches() {
-    if (video && inCache(video.currentTime)) {
-      const now = video.currentTime;
-      return cache.store.flights.filter((f) => f.t <= now);
-    }
     return touchLog;
   }
 
@@ -2708,27 +2388,6 @@
   }
 
   function currentAverages() {
-    if (video && inCache(video.currentTime)) {
-      const now = video.currentTime;
-      const by = {};
-      for (const f of cache.store.flights) {
-        if (f.t > now) continue;
-        const k = by[f.label] || (by[f.label] = { label: f.label, n: 0, sum: 0, vn: 0, vsum: 0, hn: 0, hsum: 0 });
-        if (f.air != null) {
-          k.n++;
-          k.sum += f.air;
-        }
-        if (f.kmh != null) {
-          k.vn++;
-          k.vsum += f.kmh;
-        }
-        if (f.peak != null) {
-          k.hn++;
-          k.hsum += f.peak;
-        }
-      }
-      return Object.values(by);
-    }
     return Object.entries(statsLog)
       .filter(([, k]) => k.n > 0)
       .map(([label, k]) => ({ label, n: k.n, sum: k.sum, vn: k.vn || 0, vsum: k.vsum || 0, hn: k.hn || 0, hsum: k.hsum || 0 }));
@@ -2742,7 +2401,7 @@
       const v = findVideo();
       if (v && v !== video) attach(v);
       else if (!v && video) detach();
-      if (video && !analyzing) setStatus();
+      if (video) setStatus();
     }, 1000);
     requestAnimationFrame(draw);
   }

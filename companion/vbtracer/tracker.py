@@ -96,6 +96,11 @@ class TrackerConfig:
     # --- camera behind an end line (net runs across the picture) ---
     ball_diameter_m: float = 0.21
     net_length_m: float = 9.3  # antenna to antenna, about
+    # Ball speed after each touch. Across the picture the ball's own size gives
+    # the scale; towards or away from the camera it also needs the camera's
+    # distance to the net, which isn't known, so a typical one is assumed.
+    net_distance_m: float = 13.0
+    speed_window: float = 0.3  # seconds after the touch to measure over
     # Far balls crawl across the picture: accept slower new tracks and serves.
     end_confirm_min_speed: float = 0.1
     end_serve_min_speed: float = 0.2
@@ -188,6 +193,7 @@ class Tracker:
         self.set_net(net)
         self.g_samples: list[float] = []
         self.rms_samples: list[float] = []  # how well flights fit one path (sighting noise)
+        self.zn_samples: list[float] = []  # camera-to-net distance (m) worked out from serves
         # Gravity measured in ball diameters on long flights (end-line view).
         # Real gravity is 46.7 diameters/s^2, so this calibrates the detector's
         # box size: boxes 10% too big make gravity look 10% weaker.
@@ -200,6 +206,7 @@ class Tracker:
         self.net = None
         self.end_net = None
         self.size_at_net = 0.0
+        self.net_len = 0.0
         if net is None:
             return
         (x1, y1), (x2, y2) = net
@@ -214,6 +221,7 @@ class Tracker:
             self.end_net = ((x1 * a, y1), (x2 * a, y2))
             length = math.hypot((x2 - x1) * a, y2 - y1)
             self.size_at_net = self.cfg.ball_diameter_m * length / self.cfg.net_length_m
+            self.net_len = length
             return
         self.net = ((x1 * a, y1), (x2 * a, y2))
 
@@ -225,6 +233,7 @@ class Tracker:
         self.fpts: list[tuple] = []
         self._reentry: list[tuple] = []
         self.tentatives: list[_Tentative] = []
+        self.rivals: list[_Tentative] = []  # other sightings while the tracer is on something doubtful
         self.pending: list[tuple] = []
         self.last_seen_t: float | None = None
         self.last_t: float | None = None
@@ -247,6 +256,8 @@ class Tracker:
         self.static_long_t: float | None = None
         self.hidden: set[int] = set()  # segments tracked while the ball is dead
         self.held: dict[int, list] = {}  # their events, released if one turns out to be a serve
+        self.speed_done: set[float] = set()  # flights whose speed was sent
+        self.zn_seen: set[float] = set()  # serves already used to learn the net's distance
         self.unproven: set[int] = set()  # picked up mid-point, not yet seen falling with gravity
         self.held_unproven: dict[int, list] = {}
         self.dropped: set[int] = set()  # turned out to be a dead ball: never shown
@@ -432,6 +443,18 @@ class Tracker:
             py = np.polyval(c, dt) + 0.5 * g * dt * dt
         return float(px / w_t + cx0), float(py / w_t + 0.5)
 
+    def _edge_free_size(self, c) -> float:
+        """The ball's size, or 0 (unknown) when its box is cut off by the edge
+        of the picture: half a ball looks small, so it would seem far away."""
+        if c.size <= 0:
+            return c.size
+        half_y = 0.5 * c.size
+        half_x = half_y / self.cfg.aspect
+        m = 0.004
+        if c.y - half_y < m or c.y + half_y > 1 - m or c.x - half_x < m or c.x + half_x > 1 - m:
+            return 0.0
+        return c.size
+
     def _size_scale(self) -> float:
         """Detector box size / true ball size, learned from gravity (1 until known)."""
         if len(self.gd_samples) < 3:
@@ -591,6 +614,8 @@ class Tracker:
         self.recent.append((p[0], p[1], p[2], seg.id))
         x, y = self._out(p[1], p[2])
         events.append({"type": "point", "seg": seg.id, "t": p[0], "x": round(x, 5), "y": round(y, 5)})
+        if seg is self.current and seg.flight_start_t not in self.speed_done and p[0] - seg.flight_start_t >= self.cfg.speed_window:
+            self._report_speed(seg, events)
 
     def _end_segment(self, seg: Segment, t: float, reason: str, events):
         if seg.end_t is not None:
@@ -598,11 +623,93 @@ class Tracker:
         seg.end_t = t
         seg.end_reason = reason
         self._learn_gravity(seg)
+        if seg.label == "serve" and seg.flight_start_t not in self.zn_seen and seg.id not in self.hidden and seg.id not in self.unproven:
+            self.zn_seen.add(seg.flight_start_t)
+            self._learn_net_distance(seg.flight_start_t)
+        if seg.flight_start_t not in self.speed_done and reason in ("touch", "lost", "out"):
+            self._report_speed(seg, events)  # a short flight: measure what there is
         ev = {"type": "segment_end", "seg": seg.id, "t": t, "reason": reason}
         if reason == "touch":
             ev["air_time"] = round(t - seg.flight_start_t, 3)
             ev["label"] = seg.label
         events.append(ev)
+
+    def _camera_net_distance(self) -> float:
+        """Camera-to-net distance (m), learned from serves once a few were seen."""
+        if len(self.zn_samples) >= 2:
+            return float(np.median(self.zn_samples))
+        return self.cfg.net_distance_m
+
+    def _learn_net_distance(self, flight: float):
+        """A serve is hit from about 9.5 m in front of or behind the net. How much
+        bigger or smaller the ball looks there than at the net says how far away
+        the net is (the ball's size halves when its distance doubles)."""
+        if self.end_net is None or not self.size_at_net:
+            return
+        segs = [s for s in self.segments.values() if s.flight_start_t == flight]
+        pts = sorted((p for s in segs for p in s.points if len(p) > 4 and p[4] > 0), key=lambda p: p[0])
+        early = [p for p in pts if p[0] - flight <= 0.25]
+        if len(early) < 6 or early[0][0] - flight > 0.15:
+            return
+        ts = np.array([p[0] for p in early]) - flight
+        a, b = np.polyfit(ts, 1.0 / np.array([p[4] for p in early]), 1)
+        if b <= 0:
+            return
+        r = (1.0 / b) / (self.size_at_net * self._size_scale())  # ball size at the serve / at the net
+        if a > 0 and 1.1 < r < 6:  # served from the camera's side, flying away
+            zn = 9.5 * r / (r - 1)
+        elif a < 0 and 1 / 6 < r < 1 / 1.1:  # served from the far side, coming closer
+            zn = 9.5 * r / (1 - r)
+        else:
+            return
+        if 5 < zn < 80:
+            self.zn_samples.append(zn)
+            self.zn_samples = self.zn_samples[-15:]
+
+    def _report_speed(self, seg: Segment, events):
+        flight = seg.flight_start_t
+        segs = sorted((s for s in self.segments.values() if s.flight_start_t == flight), key=lambda s: s.id)
+        pts = sorted((p for s in segs for p in s.points), key=lambda p: p[0])
+        v = self._flight_speed(pts, flight)
+        if v is None:
+            return
+        self.speed_done.add(flight)
+        events.append({"type": "speed", "seg": segs[0].id, "flight": flight, "kmh": round(v * 3.6)})
+
+    def _flight_speed(self, pts, t0: float) -> float | None:
+        """The ball's speed (m/s) just after the touch that started this flight.
+
+        Positions are worked out in metres from the ball's size in the picture
+        (a 21 cm ball that looks s frame-heights wide is 0.21/s metres per
+        frame-height away from the middle of the picture). Gravity is taken out
+        of the up-down part, so a set is measured as it leaves the hands."""
+        cfg = self.cfg
+        win = [p for p in pts if p[0] - t0 <= cfg.speed_window and len(p) > 4 and p[4] > 0]
+        if len(win) < 6 or win[-1][0] - win[0][0] < 0.1 or win[0][0] - t0 > 0.15:
+            return None
+        ts = np.array([p[0] for p in win]) - t0
+        size = np.array([p[4] for p in win]) / self._size_scale()
+        # Box sizes jitter from frame to frame: smooth the distance with a line.
+        coef = np.polyfit(ts, 1.0 / size, 1)
+        w = np.polyval(coef, ts)
+        if np.any(w <= 0):
+            return None
+        if np.std(1.0 / size - w) > 0.2 * float(np.mean(w)):
+            return None  # sizes all over the place: something else got mixed in
+        d = cfg.ball_diameter_m
+        xs = (np.array([p[1] for p in win]) - 0.5 * cfg.aspect) * w * d
+        ys = (np.array([p[2] for p in win]) - 0.5) * w * d - 0.5 * 9.81 * ts**2
+        vx = float(np.polyfit(ts, xs, 1)[0])
+        vy = float(np.polyfit(ts, ys, 1)[0])
+        vz = 0.0
+        if self.end_net is not None and self.net_len > 0:
+            # Distance from the camera: the net's width in the picture against
+            # its real width, at the assumed distance, gives the lens's zoom.
+            f = self._camera_net_distance() * self.net_len / cfg.net_length_m
+            vz = f * d * float(coef[0])
+        v = math.sqrt(vx * vx + vy * vy + vz * vz)
+        self.last_speed_parts = (vx, vy, vz, len(win))
+        return v if 1.0 < v < 45.0 else None
 
     def _relabel(self, seg: Segment, label: str, events):
         if seg.label != label:
@@ -626,7 +733,7 @@ class Tracker:
             biggest = cfg.end_max_size_ratio * self.size_at_net * self._size_scale()
             cands = [c for c in cands if c.size <= biggest]
         cands = self._drop_static(t, cands)[: cfg.max_candidates]
-        pts = [(t, c.x * cfg.aspect, c.y, c.score, c.size) for c in cands]
+        pts = [(t, c.x * cfg.aspect, c.y, c.score, self._edge_free_size(c)) for c in cands]
 
         # Lost the ball for too long?
         if self.current is not None and self.last_seen_t is not None:
@@ -672,6 +779,11 @@ class Tracker:
                 self.in_play = False
                 events.append({"type": "rally_end", "t": t})
 
+        if self.current is not None and self._weak_track():
+            if self._rival_check(t, pts, events):
+                return self._gate(events)
+        else:
+            self.rivals = []
         if self.current is not None:
             if self._out_top():
                 if not self._wait_reentry(t, pts, events):
@@ -1315,6 +1427,14 @@ class Tracker:
         events.append({"type": "net_cross", "t": t})
 
     def _update_tentatives(self, t, pts, events):
+        self._associate(t, pts)
+        for tent in self.tentatives:
+            if self._ready(tent):
+                self._confirm(tent, events)
+                break
+
+    def _associate(self, t, pts):
+        """Extend each unconfirmed run of sightings with this frame's nearest one."""
         cfg = self.cfg
         used = set()
         for tent in self.tentatives:
@@ -1346,28 +1466,75 @@ class Tracker:
         # Keep the list bounded.
         self.tentatives = self.tentatives[-40:]
 
+    def _ready(self, tent) -> bool:
+        """Do these sightings make a ball flight worth starting a tracer for?"""
+        cfg = self.cfg
         min_speed = cfg.end_confirm_min_speed if self.end_net is not None else cfg.confirm_min_speed
-        for tent in self.tentatives:
-            # Only the recent stretch counts (the picture path of a ball flying
-            # towards or away from the camera bends with perspective).
-            while len(tent.points) > cfg.confirm_points and tent.points[-1][0] - tent.points[0][0] > cfg.confirm_window:
-                tent.old.append(tent.points.pop(0))
-            if len(tent.points) < cfg.confirm_points:
+        # Only the recent stretch counts (the picture path of a ball flying
+        # towards or away from the camera bends with perspective).
+        while len(tent.points) > cfg.confirm_points and tent.points[-1][0] - tent.points[0][0] > cfg.confirm_window:
+            tent.old.append(tent.points.pop(0))
+        if len(tent.points) < cfg.confirm_points:
+            return False
+        a, b = tent.points[0], tent.points[-1]
+        travel = math.hypot(b[1] - a[1], b[2] - a[2])
+        if travel < cfg.confirm_min_travel:
+            return False
+        if b[0] > a[0] and travel / (b[0] - a[0]) < min_speed:
+            return False
+        scores = [p[3] for p in tent.points]
+        if max(scores) < cfg.start_score or sum(scores) / len(scores) < 0.5 * cfg.start_score:
+            return False
+        if not self._ballistic(tent.points, cfg.confirm_residual):
+            tent.old.append(tent.points.pop(0))  # drop the oldest point and keep trying
+            return False
+        return True
+
+    def _weak_track(self) -> bool:
+        """Is the tracer following something that may not be the ball: picked up
+        mid-point and not yet seen falling, or barely moving?"""
+        seg = self.current
+        if seg is None:
+            return False
+        if seg.id in self.unproven:
+            return True
+        hist = self.fpts + self.pending
+        recent = [p for p in hist if hist[-1][0] - p[0] <= 0.3]
+        if len(recent) < 4 or recent[-1][0] - recent[0][0] < 0.15:
+            return False
+        a, b = recent[0], recent[-1]
+        return math.dist(a[1:3], b[1:3]) / (b[0] - a[0]) < self.cfg.end_confirm_min_speed
+
+    def _rival_check(self, t, pts, events) -> bool:
+        """While the tracer is on something doubtful, watch the other sightings:
+        if they make a clear, fast ball flight, that is the ball. Switch to it."""
+        hist = self.fpts + self.pending
+        last = hist[-1]
+        others = [p for p in pts if math.dist(p[1:3], last[1:3]) > 0.06]
+        saved = self.tentatives
+        self.tentatives = self.rivals
+        self._associate(t, others)
+        self.rivals = self.tentatives
+        self.tentatives = saved
+        cur_speed = self._speed(hist)
+        for tent in self.rivals:
+            if not self._ready(tent) or self._speed(tent.points) < 2 * cur_speed:
                 continue
-            a, b = tent.points[0], tent.points[-1]
-            travel = math.hypot(b[1] - a[1], b[2] - a[2])
-            if travel < cfg.confirm_min_travel:
-                continue
-            if b[0] > a[0] and travel / (b[0] - a[0]) < min_speed:
-                continue
-            scores = [p[3] for p in tent.points]
-            if max(scores) < cfg.start_score or sum(scores) / len(scores) < 0.5 * cfg.start_score:
-                continue
-            if not self._ballistic(tent.points, cfg.confirm_residual):
-                tent.old.append(tent.points.pop(0))  # drop the oldest point and keep trying
-                continue
+            seg = self.current
+            self.pending = []
+            self.coast = []
+            self._end_segment(seg, self.fpts[-1][0], "lost", events)
+            self.current = None
+            self.rivals = []
+            if seg.id in self.unproven:
+                # Never shown, and not the ball after all: forget it.
+                for sid in [s for s in self.unproven if self.segments[s].flight_start_t == seg.flight_start_t]:
+                    self.unproven.discard(sid)
+                    self.held_unproven.pop(sid, None)
+                    self.dropped.add(sid)
             self._confirm(tent, events)
-            break
+            return True
+        return False
 
     def _backfill(self, tent):
         """The flight was confirmed late (missed frames): take back the earlier

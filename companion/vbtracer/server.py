@@ -25,6 +25,8 @@ from .tracker import Tracker, TrackerConfig
 
 log = logging.getLogger("vbtracer")
 SLOW_MS = 0  # testing aid: pretend each frame takes this much longer
+NET_FRAMES = 7  # frames kept for the net finder's median
+NET_WORK_W = 960
 
 
 class Session:
@@ -34,6 +36,25 @@ class Session:
         self.debug = False
         self.frames = 0
         self.last_cands = []
+        self.net_frames: list[np.ndarray] = []
+
+    def find_net(self, frame: np.ndarray, first: bool):
+        """Look for the net in the median of the last few frames sent for it.
+
+        Players and the ball move between frames while the net stays put, so
+        the median shows the net (and the gym) with the people mostly gone."""
+        if first:
+            self.net_frames = []
+        h, w = frame.shape[:2]
+        if w > NET_WORK_W:
+            frame = cv2.resize(frame, (NET_WORK_W, int(round(h * NET_WORK_W / w))), interpolation=cv2.INTER_AREA)
+        if self.net_frames and self.net_frames[-1].shape != frame.shape:
+            self.net_frames = []
+        self.net_frames = (self.net_frames + [frame])[-NET_FRAMES:]
+        if len(self.net_frames) < 4:
+            return None
+        median = np.median(np.stack(self.net_frames), axis=0).astype(np.uint8)
+        return detect_net(median)
 
     def configure(self, msg: dict):
         if "aspect" in msg and msg["aspect"]:
@@ -58,6 +79,13 @@ class Session:
         cands = self.detector(frame)
         self.last_cands = [[round(c.x, 4), round(c.y, 4), round(c.score, 2), round(c.size, 4)] for c in cands[:30]]
         return self.tracker.update(t, cands)
+
+
+def default_width(det) -> int:
+    """A small far-away ball needs every pixel: shrinking 1280 px video to 960
+    halves how often the AI is sure it sees the ball in phone footage. An
+    NVIDIA GPU takes full 720p frames in the same ~11 ms; elsewhere stay at 960."""
+    return 1280 if str(getattr(det, "device", "") or "").startswith("cuda") else 960
 
 
 def extension_version():
@@ -99,7 +127,8 @@ async def handler(ws, detector_factory, capture_width):
         elif typ == "detect_net":
             jpeg = base64.b64decode(msg["jpeg"].split(",", 1)[-1])
             frame = cv2.imdecode(np.frombuffer(jpeg, np.uint8), cv2.IMREAD_COLOR)
-            result = await asyncio.to_thread(detect_net, frame) if frame is not None else None
+            first = msg.get("req") in (None, 1)
+            result = await asyncio.to_thread(session.find_net, frame, first) if frame is not None else None
             if result:
                 result["net"] = [[float(v) for v in p] for p in result["net"]]
                 log.info("Net found (%s, confidence %.2f)", result["method"], result["confidence"])
@@ -118,6 +147,9 @@ async def main_async(args):
     # Load once up front so model errors show at startup, not on first frame.
     det = factory()
     log.info("Detector: %s", type(det).__name__)
+    if args.capture_width is None:
+        args.capture_width = default_width(det)
+    log.info("Frames up to %d px wide", args.capture_width)
     host = "0.0.0.0" if args.lan else "127.0.0.1"
     async with websockets.serve(
         lambda ws: handler(ws, factory, args.capture_width), host, args.port, max_size=8 * 1024 * 1024
@@ -133,7 +165,12 @@ def main():
     p.add_argument("--detector", default="auto", choices=["auto", "yolo", "motion"])
     p.add_argument("--model", default=None, help="path to a YOLO model (.pt) trained on volleyballs")
     p.add_argument("--device", default=None, help="cuda, mps or cpu (default: best available)")
-    p.add_argument("--capture-width", type=int, default=960, help="width of frames the extension sends")
+    p.add_argument(
+        "--capture-width",
+        type=int,
+        default=None,
+        help="width of frames the extension sends (default: the video's own width up to 1280 on an NVIDIA GPU, else 960)",
+    )
     p.add_argument("--simulate-slow", type=float, default=0, help=argparse.SUPPRESS)
     args = p.parse_args()
     global SLOW_MS

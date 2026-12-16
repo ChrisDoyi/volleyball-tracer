@@ -22,6 +22,7 @@
   let port = null;
   let connected = false;
   let captureWidth = 640;
+  let helperDetector = null; // "model" or "motion" (the basic detector misses most balls)
   let inflight = 0;
   let seq = 0;
   let lastSendAt = 0;
@@ -187,6 +188,7 @@
       onNetSig(msg);
     } else if (msg.type === "hello") {
       captureWidth = msg.capture_width || 640;
+      helperDetector = msg.detector || null;
       checkExtensionVersion(msg.ext_version);
     } else if (msg.type === "result") {
       inflight = Math.max(0, inflight - 1);
@@ -1449,6 +1451,8 @@
     } else {
       dot = "ok";
       text = "Tracing" + (lastMs != null ? ` · ${Math.round(lastMs)} ms` : "") + (net ? (netAuto ? " · net (auto) ✓" : " · net ✓") : " · no net set");
+      // The basic detector finds the ball in few real games: say so, or it looks broken.
+      if (helperDetector === "motion") text += " · basic detector (restart helper for AI)";
       if (settings.showDebug) {
         text += ` · ${framesDone} frames`;
         if (debugInfo) text += ` · ${debugInfo.cands.length} seen` + (debugInfo.tracking ? " · ball locked" : "");

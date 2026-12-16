@@ -19,7 +19,7 @@ import cv2
 import numpy as np
 import websockets
 
-from .detectors import make_detector
+from .detectors import MotionDetector, make_detector
 from .netfind import detect_net, encode_signature, scene_signature
 from .tracker import Tracker, TrackerConfig
 
@@ -106,10 +106,16 @@ def extension_version():
         return None
 
 
-async def handler(ws, detector_factory, capture_width):
+async def handler(ws, detector_factory, capture_width, detector_kind=None):
     log.info("Overlay connected from %s", ws.remote_address)
     session = Session(detector_factory)
-    hello = {"type": "hello", "capture_width": capture_width, "version": 1, "ext_version": extension_version()}
+    hello = {
+        "type": "hello",
+        "capture_width": capture_width,
+        "version": 1,
+        "ext_version": extension_version(),
+        "detector": detector_kind,
+    }
     await ws.send(json.dumps(hello))
     async for raw in ws:
         try:
@@ -163,13 +169,19 @@ async def main_async(args):
 
     # Load once up front so model errors show at startup, not on first frame.
     det = factory()
-    log.info("Detector: %s", type(det).__name__)
+    if isinstance(det, MotionDetector):
+        kind = "motion"
+        log.info("Ball detector: basic motion detector (misses the ball in most games; "
+                 "start without options to use the volleyball AI model)")
+    else:
+        kind = "model"
+        log.info("Ball detector: AI model on %s", getattr(det, "device", None) or "cpu")
     if args.capture_width is None:
         args.capture_width = default_width(det)
     log.info("Frames up to %d px wide", args.capture_width)
     host = "0.0.0.0" if args.lan else "127.0.0.1"
     async with websockets.serve(
-        lambda ws: handler(ws, factory, args.capture_width), host, args.port, max_size=8 * 1024 * 1024
+        lambda ws: handler(ws, factory, args.capture_width, kind), host, args.port, max_size=8 * 1024 * 1024
     ):
         log.info("Listening on ws://%s:%d  (Ctrl+C to stop)", host, args.port)
         await asyncio.Future()

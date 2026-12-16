@@ -100,7 +100,7 @@ class TrackerConfig:
     # the scale; towards or away from the camera it also needs the camera's
     # distance to the net, which isn't known, so a typical one is assumed.
     net_distance_m: float = 13.0
-    speed_window: float = 0.3  # seconds after the touch to measure over
+    speed_window: float = 0.45  # seconds after the touch to measure over
     # Far balls crawl across the picture: accept slower new tracks and serves.
     end_confirm_min_speed: float = 0.1
     end_serve_min_speed: float = 0.2
@@ -668,6 +668,10 @@ class Tracker:
 
     def _report_speed(self, seg: Segment, events):
         flight = seg.flight_start_t
+        if seg.label == "serve" and flight not in self.zn_seen and seg.id not in self.hidden and seg.id not in self.unproven:
+            # Learn the camera's distance from this serve before measuring it.
+            self.zn_seen.add(flight)
+            self._learn_net_distance(flight)
         segs = sorted((s for s in self.segments.values() if s.flight_start_t == flight), key=lambda s: s.id)
         pts = sorted((p for s in segs for p in s.points), key=lambda p: p[0])
         v = self._flight_speed(pts, flight)
@@ -689,12 +693,20 @@ class Tracker:
             return None
         ts = np.array([p[0] for p in win]) - t0
         size = np.array([p[4] for p in win]) / self._size_scale()
-        # Box sizes jitter from frame to frame: smooth the distance with a line.
-        coef = np.polyfit(ts, 1.0 / size, 1)
+        # Box sizes jitter from frame to frame: smooth the distance with a line
+        # (the ball flies at a steady speed towards or away from the camera),
+        # leaving out the odd box that was much too big or small.
+        inv = 1.0 / size
+        coef = np.polyfit(ts, inv, 1)
+        res = inv - np.polyval(coef, ts)
+        mad = float(np.median(np.abs(res))) * 1.4826 + 1e-9
+        keep = np.abs(res) <= 2.5 * mad
+        if keep.sum() >= 5 and not keep.all():
+            coef = np.polyfit(ts[keep], inv[keep], 1)
         w = np.polyval(coef, ts)
         if np.any(w <= 0):
             return None
-        if np.std(1.0 / size - w) > 0.2 * float(np.mean(w)):
+        if np.std((inv - w)[keep]) > 0.2 * float(np.mean(w)):
             return None  # sizes all over the place: something else got mixed in
         d = cfg.ball_diameter_m
         xs = (np.array([p[1] for p in win]) - 0.5 * cfg.aspect) * w * d

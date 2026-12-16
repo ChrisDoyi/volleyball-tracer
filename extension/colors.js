@@ -32,6 +32,7 @@ const VBT_DEFAULTS = {
   skipDead: false, // "Rallies only": skip the time between points
   avgOpen: false, // averages section of the side panel unfolded
   showDebug: false,
+  labelTouches: false,
   hiddenTypes: [], // touch types whose tracers are hidden (click them in the legend)
   showTracers: true, // T: tracers on the video (tracking, stats and rallies only carry on)
   sideHidden: false, // H: side panel hidden

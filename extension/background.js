@@ -9,6 +9,36 @@ chrome.storage.local.get("reloadTab", ({ reloadTab }) => {
   chrome.tabs.reload(reloadTab).catch(() => {});
 });
 
+// Queue edits so that presses in quick succession, even across tabs, keep every mark.
+let labelEdits = Promise.resolve();
+chrome.runtime.onMessage.addListener((msg, sender, respond) => {
+  if (msg?.type !== "edit_labels" || !sender.tab) return;
+  const { videoId, t, kind } = msg;
+  if (typeof videoId !== "string" || !videoId || !Number.isFinite(t) || t < 0 ||
+      !["touch", "point_over", "undo"].includes(kind)) return;
+  labelEdits = labelEdits.then(async () => {
+    const key = "labels:" + videoId;
+    const saved = await chrome.storage.local.get(key);
+    const record = saved[key] || { video_id: videoId, marks: [] };
+    const marks = record.marks;
+    if (kind === "undo") {
+      if (!marks.length || Math.abs(t - marks[marks.length - 1].t) > 3) {
+        respond({ message: "No recent mark to undo" });
+        return;
+      }
+      marks.pop();
+    } else {
+      marks.push({ t, kind });
+    }
+    await chrome.storage.local.set({ [key]: record });
+    const touches = marks.filter((mark) => mark.kind === "touch").length;
+    const message = kind === "touch" ? `Touch ${touches} ✓`
+      : kind === "point_over" ? "Point over ✓" : "Last mark removed";
+    respond({ message });
+  }).catch(() => respond({ message: "Could not save the mark" }));
+  return true;
+});
+
 chrome.runtime.onConnect.addListener((port) => {
   if (port.name !== "vbtracer") return;
   let ws = null;

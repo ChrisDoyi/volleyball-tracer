@@ -42,6 +42,13 @@
   let replay = null; // { until, rate } while a rally replays in slow motion
   const FF_RATE = 2; // "Rallies only": playback speed between points (live tracking)
   let ff = null; // { prevRate, endT } while fast-forwarding between points
+  // "Rallies only": a point called over is skipped only after this many seconds
+  // of video with no ball (the tracker sometimes loses a high ball mid-point).
+  const FF_GRACE = 2.5;
+  // A ball back within this many seconds of the point "ending" is the same point
+  // (the next serve comes later than this in a real game).
+  const FF_SAME_POINT = 6;
+  let ffPending = null; // { endT, r, list } a point just ended: skip soon, unless it carries on
   let ownSeek = false; // the next seek is ours (skipping dead time), not the viewer's
   let lastLiveFlight = null; // start of the latest flight the live tracker sent
   let waitForServe = false; // after skipping to just before a serve, the helper waits for it
@@ -259,6 +266,18 @@
             r.endT = ev.t;
           }
           if (store === live) onLiveRallyEnd(r, ev.t, list);
+          break;
+        }
+        case "rally_resume": {
+          // The point wasn't over after all (the ball was lost, then seen again).
+          if (ralliesFrozen(store)) break;
+          const list = store === live ? rallyLog : store.rallies;
+          const r = [...list].reverse().find((x) => x.t <= ev.t);
+          if (r && r.closed) {
+            r.closed = false;
+            r.endT = null;
+          }
+          if (store === live) onLiveRallyResume();
           break;
         }
         case "net_cross": {
@@ -514,6 +533,7 @@
       recording = null;
     }
     ff = null;
+    ffPending = null;
     stopChoosing();
     closeClipBox();
     for (const n of [canvas, hud, side, cover, netAsk, cardEl]) n && n.remove();
@@ -530,6 +550,7 @@
     if (analyzing) return;
     if (ownSeek) ownSeek = false;
     else if (ff && !recording) stopFastForward(); // the viewer took over
+    ffPending = null;
     lastLiveFlight = null;
     lastDrawT = null;
     live = newStore();
@@ -1279,6 +1300,7 @@
     checkRecording();
     checkClipPreview();
     checkFastForward();
+    checkPendingSkip();
     if (settings.skipDead && !analyzing && !recording && !replay && !video.paused && inCache(video.currentTime)) skipCachedDeadTime();
     const r = contentRect();
     const dpr = window.devicePixelRatio || 1;
@@ -1646,27 +1668,62 @@
   }
 
   function onLiveRallyEnd(r, t, list) {
-    if (r) setTimeout(() => showRallyCard(r, list, t, touchLog), 0);
     if (ff && ff.needEnd) {
       // ] pressed mid-rally: this rally is over, now look for the next serve.
+      if (r) setTimeout(() => showRallyCard(r, list, t, touchLog), 0);
       ff.needEnd = false;
       ff.endT = t;
       return;
     }
-    if (!settings.skipDead || !video || video.paused || analyzing || recording || replay || ff) return;
+    // Wait a moment: if the ball turns up again the point carries on, and
+    // nothing is skipped or rewound.
+    ffPending = { endT: t, r, list };
+  }
+
+  // A point that just ended: once FF_GRACE seconds pass with no ball, show
+  // its summary and (rallies only) play fast to the next serve.
+  function checkPendingSkip() {
+    const p = ffPending;
+    if (!p || !video || video.currentTime < p.endT + FF_GRACE) return;
+    ffPending = null;
+    if (p.r) showRallyCard(p.r, p.list, p.endT, touchLog);
+    if (!settings.skipDead || video.paused || analyzing || recording || replay || ff) return;
     if (inCache(video.currentTime)) return;
-    ff = { prevRate: video.playbackRate || 1, endT: t };
+    ff = { prevRate: video.playbackRate || 1, endT: p.endT };
     video.playbackRate = FF_RATE;
     flashStatus(`Between points: ×${FF_RATE} until the next serve`, 3000);
   }
 
+  function onLiveRallyResume() {
+    ffPending = null;
+    if (ff && !ff.needEnd) {
+      // Fast-forwarding already: back to normal speed, no jump back.
+      stopFastForward();
+      flashStatus("Point still going", 1500);
+    }
+  }
+
   function onLiveFlight(ev) {
     lastLiveFlight = ev.flight ?? ev.t;
+    if (ffPending) {
+      // The next point began straight away (an edited video): no skipping.
+      const p = ffPending;
+      ffPending = null;
+      if (p.r) showRallyCard(p.r, p.list, p.endT, touchLog);
+    }
     if (!ff || !video || ff.needEnd) return;
     const start = ev.flight ?? ev.t;
     if (start < ff.endT + 0.3) return;
+    if (start < ff.endT + FF_SAME_POINT) {
+      // Too soon for the next serve: the point was still going. Back to
+      // normal speed where we are, no jump back.
+      stopFastForward();
+      flashStatus("Point still going", 1500);
+      return;
+    }
     // Next rally found: back up to just before it and play it at normal speed.
-    const target = Math.max(ff.endT + 0.3, start - 3);
+    // (Never into the stretch after the point that already played at normal speed.)
+    const target = Math.max(ff.endT + FF_GRACE, start - 3);
     stopFastForward();
     if (video.currentTime - target > 0.5) {
       // What was tracked at double speed is tracked again: forget its rally entries.
@@ -1717,6 +1774,11 @@
       if (now >= r.t - 2.5 && now <= rallyEnd(cache.store, r, list) + 1.5) return; // in a rally
     }
     const next = list.find((r) => r.t - 2 > now);
+    if (next) {
+      // A ball back this soon after a point "ended" is the same point carrying on.
+      const prev = [...list].reverse().find((r) => r.t < next.t - 0.5);
+      if (prev && next.t - rallyEnd(cache.store, prev, list) < FF_SAME_POINT) return;
+    }
     let target = null;
     if (next && inCache(next.t)) target = next.t - 2;
     else if (!next && cache.end - now > 3 && video.duration && video.duration - cache.end > 2) target = cache.end;

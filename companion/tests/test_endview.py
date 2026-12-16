@@ -257,3 +257,18 @@ def test_set_height_above_the_net(low):
     assert len(measured) >= 0.8 * len(sets)
     for i in measured:
         assert abs(got[i] - truth[i]) < 0.4, (i, got[i], truth[i])
+
+
+@pytest.mark.parametrize("hide", [(4.5, 6.9), (2.95, 5.3), (5.8, 8.2)])
+def test_point_carries_on_after_the_ball_was_lost_a_while(hide):
+    # Ball out of sight for over 2 s mid-point (out of the top, against the
+    # lights): the point is called over, then carries on when the ball is back.
+    _, events = run_end(size_noise=0.07, hide=hide)
+    kinds = [(e["type"], e["t"]) for e in events if e["type"] in ("rally_end", "rally_resume")]
+    assert kinds[0][0] == "rally_end" and kinds[1][0] == "rally_resume"
+    assert hide[1] - 0.05 <= kinds[1][1] < hide[1] + 1.0
+    labels = [(e["t"], e["label"]) for e in events if e["type"] == "segment_start" and abs(e["t"] - e["flight"]) < 2e-3]
+    # Still the first point: no new serve until the second one.
+    serves = [t for t, label in labels if label == "serve"]
+    assert len(serves) == 2 and serves[1] > 12
+    assert len([t for t, _ in labels if hide[1] <= t < 11]) >= 3

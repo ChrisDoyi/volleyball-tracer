@@ -120,7 +120,10 @@ It prints `Listening on ws://127.0.0.1:8765` when ready.
 - **Rallies only** (button at the top, or the G key): skips the time between
   points. On pre-analyzed video it jumps straight to the next serve; live, it
   plays at double speed until the next serve is spotted, then backs up a few
-  seconds and plays the rally at normal speed.
+  seconds and plays the rally at normal speed. It waits 2.5 s after a point
+  seems over before speeding up, and if the ball turns up again within a few
+  seconds (a high ball the tracker lost for a moment) the point carries on at
+  normal speed with no jump back.
 - **Keys** (on the video page): **]** next rally (if it hasn't been seen yet,
   it fast-forwards at double speed until the next serve, then backs up to it),
   **[** previous rally (or back to the start of this one), **R** replay the last rally slowly, **G** rallies

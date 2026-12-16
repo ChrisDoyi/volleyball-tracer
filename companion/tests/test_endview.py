@@ -187,3 +187,39 @@ def test_rally_whose_serve_was_missed_is_still_shown():
     shown = [e for e in events if e["type"] == "segment_start" and 15.0 <= e["t"] <= 23.5]
     assert len({e["flight"] for e in shown}) >= 6
     assert [e for e in events if e["type"] == "rally_end" and e["t"] > 23.0]
+
+
+def _true_speeds(rally, start):
+    from synthetic import G_M
+
+    out, p0 = [], start
+    for label, p1, dur in rally:
+        vx, vz = (p1[0] - p0[0]) / dur, (p1[2] - p0[2]) / dur
+        vy = (p1[1] - p0[1] + 0.5 * G_M * dur * dur) / dur
+        out.append(3.6 * float(np.sqrt(vx * vx + vy * vy + vz * vz)))
+        p0 = p1
+    return out
+
+
+@pytest.mark.parametrize("low", [False, True])
+def test_speed_after_each_touch(low):
+    from synthetic import END_START
+
+    view = dict(cam=LOW_CAM, rally=LOW_RALLY, start=LOW_START) if low else {}
+    _, touches, _ = end_schedule(3, 60.0, **view)
+    truth = _true_speeds(LOW_RALLY if low else END_RALLY, LOW_START if low else END_START) * 3
+    tr, events = run_end(n_rallies=3, size_noise=0.05, low=low)
+    measured = {}
+    for e in events:
+        if e["type"] == "speed":
+            i = min(range(len(touches)), key=lambda k: abs(touches[k][0] - e["flight"]))
+            if abs(touches[i][0] - e["flight"]) < 0.15:
+                measured[i] = e["kmh"]
+    # Once the camera's distance is learned from the first serve, later rallies
+    # should read close to the real speeds.
+    n = len(touches) // 3
+    later = [i for i in range(n, len(touches)) if i in measured]
+    assert len(later) >= 0.85 * (len(touches) - n)
+    err = [abs(measured[i] - truth[i]) / truth[i] for i in later]
+    assert np.median(err) < 0.12, [(touches[i][1], measured[i], round(truth[i])) for i in later]
+    assert np.mean([e < 0.3 for e in err]) >= 0.8, [(touches[i][1], measured[i], round(truth[i])) for i in later]

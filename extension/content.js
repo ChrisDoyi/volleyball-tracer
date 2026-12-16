@@ -36,6 +36,7 @@
   // are kept here for the whole video.
   let rallyLog = [];
   let statsLog = {};
+  let touchLog = []; // every touch this video (live), for "fastest" and the CSV export
   const SPEED_TAG_SEC = 1.6; // how long a touch's speed stays on the video
   let replay = null; // { until, rate } while a rally replays in slow motion
   let live = newStore();
@@ -234,6 +235,10 @@
           if (s) s.kmh = ev.kmh;
           const f = store.flights.find((x) => x.flight === ev.flight);
           if (f && f.kmh == null) f.kmh = ev.kmh;
+          if (store === live) {
+            const g = touchLog.find((x) => x.flight === ev.flight);
+            if (g && g.kmh == null) g.kmh = ev.kmh;
+          }
           break;
         }
         case "segment_end": {
@@ -254,6 +259,7 @@
                   k.vn++;
                   k.vsum += kmh;
                 }
+                touchLog.push({ label: ev.label, air: ev.air_time, t: ev.t, flight: s ? s.flight : ev.t - ev.air_time, kmh });
               }
             }
             if (store === live) {
@@ -278,6 +284,7 @@
             if (k >= 0) store.flights.splice(k, 1);
             const st = store === live ? statsLog[s.touch.label] : null;
             const key = s.touch.t.toFixed(1);
+            if (store === live) touchLog = touchLog.filter((f) => !(f.t === s.touch.t && f.label === s.touch.label));
             if (st && st.seen.has(key)) {
               st.seen.delete(key);
               st.n--;
@@ -394,6 +401,7 @@
     live = newStore();
     rallyLog = [];
     statsLog = {};
+    touchLog = [];
     cache = null;
   }
 
@@ -409,6 +417,7 @@
     live = newStore();
     rallyLog = [];
     statsLog = {};
+    touchLog = [];
     protectedVideo = false;
     loadVideoData();
     sendConfig();
@@ -1208,6 +1217,22 @@
       side.appendChild(el("h4", null, "Averages"));
       for (const a of avgs) side.appendChild(row(a.label, `${(a.sum / a.n).toFixed(2)} s${sp(a.vn ? Math.round(a.vsum / a.vn) : null)} ×${a.n}`));
     }
+    const touches = currentTouches();
+    if (settings.showSpeed) {
+      const best = [];
+      for (const label of ["serve", "attack"]) {
+        let top = null;
+        for (const f of touches) if (f.label === label && f.kmh != null && (!top || f.kmh > top.kmh)) top = f;
+        if (top) best.push(top);
+      }
+      if (best.length) {
+        side.appendChild(el("h4", null, "Fastest (click to watch)"));
+        for (const f of best) {
+          const start = f.flight ?? f.t - f.air;
+          side.appendChild(clickable(row(f.label, `${f.kmh} km/h · ${fmtTime(start)}`), () => seekTo(start - 1.5), `Watch this ${f.label}`));
+        }
+      }
+    }
     const rallies = currentRallies();
     if (rallies.length) {
       side.appendChild(el("h4", null, "Rallies (click to watch)"));
@@ -1221,6 +1246,43 @@
       const rep = el("div", "row replay", "↺ Replay last rally at ½ speed");
       side.appendChild(clickable(rep, () => replayRally(last, all), "Slow-motion replay of the last rally"));
     }
+    if (touches.length) {
+      const exp = el("div", "row replay", "⇩ Save all touches (CSV)");
+      side.appendChild(clickable(exp, () => exportTouches(touches), "Download every touch with its time, rally, air time and speed"));
+    }
+  }
+
+  function currentTouches() {
+    if (video && inCache(video.currentTime)) {
+      const now = video.currentTime;
+      return cache.store.flights.filter((f) => f.t <= now);
+    }
+    return touchLog;
+  }
+
+  // A spreadsheet of the touches so far: open it in Excel or Google Sheets.
+  function exportTouches(touches) {
+    const rallies = currentRallies();
+    const lines = ["video_time_s,clock,rally,touch,air_time_s,speed_kmh"];
+    for (const f of [...touches].sort((a, b) => a.t - b.t)) {
+      const start = f.flight ?? f.t - f.air;
+      let rally = 0;
+      rallies.forEach((r, i) => {
+        if (r.t <= start + 0.05) rally = i + 1;
+      });
+      lines.push([start.toFixed(2), fmtTime(start), rally || "", f.label, f.air.toFixed(2), f.kmh ?? ""].join(","));
+    }
+    const blob = new Blob([lines.join("\n") + "\n"], { type: "text/csv" });
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(blob);
+    a.download = `volleyball-touches-${videoKey()}.csv`;
+    document.body.appendChild(a);
+    a.click();
+    setTimeout(() => {
+      URL.revokeObjectURL(a.href);
+      a.remove();
+    }, 1000);
+    flashStatus(`Saved ${touches.length} touches`, 2500);
   }
 
   function currentAverages() {

@@ -31,11 +31,12 @@
   let framesDone = 0;
   let debugInfo = null; // latest detections from the helper app (debug view)
 
-  const newStore = () => ({ segments: new Map(), flights: [], rallies: [], idOffset: 0, maxId: 0 });
+  const newStore = () => ({ segments: new Map(), flights: [], rallies: [], speeds: new Map(), idOffset: 0, maxId: 0 });
   // Live tracking is redone after every seek, so rallies and averages seen live
   // are kept here for the whole video.
   let rallyLog = [];
   let statsLog = {};
+  const SPEED_TAG_SEC = 1.6; // how long a touch's speed stays on the video
   let replay = null; // { until, rate } while a rally replays in slow motion
   let live = newStore();
   let cache = null; // {start, end, store}: pre-analyzed range of this video
@@ -192,6 +193,7 @@
   }
 
   function applyEvents(events, store) {
+    if (!store.speeds) store.speeds = new Map();
     for (const ev of events) {
       // Segment ids restart when the helper resets; keep pre-analyzed ones apart.
       const id = ev.seg != null ? ev.seg + store.idOffset : null;
@@ -225,19 +227,33 @@
           if (s) s.pts.push({ t: ev.t, x: ev.x, y: ev.y });
           break;
         }
+        case "speed": {
+          // Ball speed just after the touch that started this flight.
+          store.speeds.set(ev.flight, ev.kmh);
+          const s = store.segments.get(id);
+          if (s) s.kmh = ev.kmh;
+          const f = store.flights.find((x) => x.flight === ev.flight);
+          if (f && f.kmh == null) f.kmh = ev.kmh;
+          break;
+        }
         case "segment_end": {
           const s = store.segments.get(id);
           if (s) s.end = ev.t;
           if (ev.reason === "touch" && ev.air_time != null) {
-            if (s) s.touch = { label: ev.label, air: ev.air_time, t: ev.t };
-            store.flights.push({ label: ev.label, air: ev.air_time, t: ev.t });
+            const kmh = s ? store.speeds.get(s.flight) : undefined;
+            if (s) s.touch = { label: ev.label, air: ev.air_time, t: ev.t, kmh };
+            store.flights.push({ label: ev.label, air: ev.air_time, t: ev.t, flight: s ? s.flight : undefined, kmh });
             if (store === live) {
-              const k = statsLog[ev.label] || (statsLog[ev.label] = { n: 0, sum: 0, seen: new Set() });
+              const k = statsLog[ev.label] || (statsLog[ev.label] = { n: 0, sum: 0, vn: 0, vsum: 0, seen: new Set() });
               const key = ev.t.toFixed(1); // the same touch tracked again after a seek counts once
               if (!k.seen.has(key)) {
                 k.seen.add(key);
                 k.n++;
                 k.sum += ev.air_time;
+                if (kmh != null) {
+                  k.vn++;
+                  k.vsum += kmh;
+                }
               }
             }
             if (store === live) {
@@ -266,6 +282,10 @@
               st.seen.delete(key);
               st.n--;
               st.sum -= s.touch.air;
+              if (s.touch.kmh != null) {
+                st.vn--;
+                st.vsum -= s.touch.kmh;
+              }
             }
           }
           if (store === live) renderSide(true);
@@ -479,9 +499,9 @@
   }
 
   // ------------------------------------------------------- auto net finder
-  // When a video has no net yet, ask the helper app to find it in a few
-  // frames about a second apart (players block parts of it in any one frame)
-  // and use it if at least two agree.
+  // When a video has no net yet, send the helper app a frame every 1.5 s. It
+  // looks for the net in the median of the frames so far (players move, the
+  // net doesn't), and the net is used once two of the last three answers agree.
   function maybeDetectNet() {
     const d = netDetect;
     if (!video || !connected || protectedVideo || video.paused || d.busy || d.gaveUp) return;
@@ -492,7 +512,7 @@
     if (!data) return;
     d.busy = true;
     d.tries++;
-    d.nextAt = now + 1000;
+    d.nextAt = now + 1500;
     send({ type: "detect_net", req: d.tries, jpeg: data });
   }
 
@@ -500,7 +520,7 @@
     const d = netDetect;
     d.busy = false;
     if (result && result.net) d.results.push(result);
-    const agreed = agreeingNets(d.results);
+    const agreed = agreeingNets(d.results.slice(-3));
     if (agreed) {
       net = agreed;
       netAuto = true;
@@ -518,7 +538,7 @@
       flashStatus("Net found automatically ✓  (Set net to change it)", 4000);
       return;
     }
-    if (d.tries >= 6) {
+    if (d.tries >= 12) {
       d.gaveUp = true;
       if (d.forced) flashStatus("Couldn't find the net. Click Set net to mark it.", 6000);
       d.forced = false;
@@ -736,7 +756,7 @@
     for (const [id, s] of c.store.segments) {
       const flat = [];
       for (const p of s.pts) flat.push(+p.t.toFixed(3), +p.x.toFixed(4), +p.y.toFixed(4));
-      segs.push([id, s.label, s.end, flat, s.flight, s.piece ?? null]);
+      segs.push([id, s.label, s.end, flat, s.flight, s.piece ?? null, s.kmh ?? null]);
     }
     return { v: 1, start: c.start, end: c.end, segs, flights: c.store.flights };
   }
@@ -744,10 +764,11 @@
   function deserializeCache(d) {
     if (!d || d.v !== 1) return null;
     const store = newStore();
-    for (const [id, label, end, flat, flight, piece] of d.segs) {
+    for (const [id, label, end, flat, flight, piece, kmh] of d.segs) {
       const pts = [];
       for (let i = 0; i + 2 < flat.length; i += 3) pts.push({ t: flat[i], x: flat[i + 1], y: flat[i + 2] });
-      store.segments.set(id, { label, end, pts, flight: flight ?? id, piece: piece ?? undefined });
+      store.segments.set(id, { label, end, pts, flight: flight ?? id, piece: piece ?? undefined, kmh: kmh ?? undefined });
+      if (kmh != null) store.speeds.set(flight ?? id, kmh);
     }
     store.flights = d.flights || [];
     // Rallies: flights that start with a serve, in time order.
@@ -978,6 +999,7 @@
       ctx.stroke();
     }
     ctx.globalAlpha = 1;
+    if (settings.showSpeed) drawSpeedTags(store, now, W, H, dpr, r.height, hiddenTypes);
 
     const showNet = picking || performance.now() < showNetUntil;
     if (showNet && (net || (picking && picking.length))) {
@@ -1104,6 +1126,34 @@
     }
   }
 
+  // A small "62 km/h" next to where each touch sent the ball off, shown while
+  // that flight is fresh.
+  function drawSpeedTags(store, now, W, H, dpr, cssH, hiddenTypes) {
+    const size = Math.max(11, Math.round(13 * (cssH / 720))) * dpr;
+    ctx.font = `600 ${size}px system-ui, -apple-system, Segoe UI, Roboto, sans-serif`;
+    ctx.textBaseline = "bottom";
+    ctx.lineJoin = "round";
+    ctx.lineWidth = Math.max(2, size / 5);
+    for (const s of store.segments.values()) {
+      if (s.kmh == null || !s.pts.length || hiddenTypes.includes(s.label)) continue;
+      const t0 = s.pts[0].t;
+      const age = now - t0;
+      if (age < 0.12 || age > SPEED_TAG_SEC) continue;
+      const a = Math.min(1, (age - 0.12) / 0.1, (SPEED_TAG_SEC - age) / 0.4);
+      // Just after the touch, where the line starts.
+      const p = s.pts[Math.min(s.pts.length - 1, 2)];
+      const x = p.x * W + 8 * dpr;
+      const y = p.y * H - 6 * dpr;
+      const text = `${s.kmh} km/h`;
+      ctx.globalAlpha = a;
+      ctx.strokeStyle = "rgba(0,0,0,0.75)";
+      ctx.strokeText(text, x, y);
+      ctx.fillStyle = VBT_COLORS[s.label] || "#fff";
+      ctx.fillText(text, x, y);
+    }
+    ctx.globalAlpha = 1;
+  }
+
   function renderSide() {
     if (!side) return;
     lastSideRender = performance.now();
@@ -1148,14 +1198,15 @@
     }
     if (!settings.showStats) return;
     const fl = currentFlights();
+    const sp = (kmh) => (settings.showSpeed && kmh != null ? ` · ${kmh} km/h` : "");
     if (fl.length) {
-      side.appendChild(el("h4", null, "Air time"));
-      for (const f of fl) side.appendChild(row(f.label, f.air.toFixed(2) + " s"));
+      side.appendChild(el("h4", null, settings.showSpeed ? "Last touches (air time · speed)" : "Air time"));
+      for (const f of fl) side.appendChild(row(f.label, f.air.toFixed(2) + " s" + sp(f.kmh)));
     }
     const avgs = currentAverages().filter((a) => a.n >= 2);
     if (avgs.length) {
-      side.appendChild(el("h4", null, "Average air time"));
-      for (const a of avgs) side.appendChild(row(a.label, `${(a.sum / a.n).toFixed(2)} s ×${a.n}`));
+      side.appendChild(el("h4", null, "Averages"));
+      for (const a of avgs) side.appendChild(row(a.label, `${(a.sum / a.n).toFixed(2)} s${sp(a.vn ? Math.round(a.vsum / a.vn) : null)} ×${a.n}`));
     }
     const rallies = currentRallies();
     if (rallies.length) {
@@ -1178,15 +1229,19 @@
       const by = {};
       for (const f of cache.store.flights) {
         if (f.t > now) continue;
-        const k = by[f.label] || (by[f.label] = { label: f.label, n: 0, sum: 0 });
+        const k = by[f.label] || (by[f.label] = { label: f.label, n: 0, sum: 0, vn: 0, vsum: 0 });
         k.n++;
         k.sum += f.air;
+        if (f.kmh != null) {
+          k.vn++;
+          k.vsum += f.kmh;
+        }
       }
       return Object.values(by);
     }
     return Object.entries(statsLog)
       .filter(([, k]) => k.n > 0)
-      .map(([label, k]) => ({ label, n: k.n, sum: k.sum }));
+      .map(([label, k]) => ({ label, n: k.n, sum: k.sum, vn: k.vn || 0, vsum: k.vsum || 0 }));
   }
 
   // ------------------------------------------------------------------- boot

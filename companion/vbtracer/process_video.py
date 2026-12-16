@@ -27,7 +27,7 @@ def parse_net(s: str | None):
     return ((v[0], v[1]), (v[2], v[3]))
 
 
-def run(inp, out, detector="auto", model=None, device=None, net=None, width=960, fade=1.0, max_seconds=None):
+def run(inp, out, detector="auto", model=None, device=None, net=None, width=None, fade=1.0, max_seconds=None):
     cap = cv2.VideoCapture(inp)
     if not cap.isOpened():
         raise SystemExit(f"Can't open {inp}")
@@ -37,6 +37,11 @@ def run(inp, out, detector="auto", model=None, device=None, net=None, width=960,
     writer = cv2.VideoWriter(out, cv2.VideoWriter_fourcc(*"mp4v"), fps, (W, H)) if out else None
 
     det = make_detector(detector, model, device)
+    if width is None:
+        from .server import default_width
+
+        width = default_width(det)
+    width = min(width, W)  # never blow the picture up
     tracker = Tracker(TrackerConfig(aspect=W / H, start_score=getattr(det, "start_score", 0.0)), net=net)
     overlay = Overlay(fade_seconds=fade)
     all_events = []
@@ -71,7 +76,7 @@ def main():
     p.add_argument("--model", default=None)
     p.add_argument("--device", default=None)
     p.add_argument("--net", default=None, help="net line as x1,y1,x2,y2 in 0..1 frame fractions")
-    p.add_argument("--width", type=int, default=960, help="detection width in pixels")
+    p.add_argument("--width", type=int, default=None, help="detection width in pixels (default: up to 1280 on an NVIDIA GPU, else 960)")
     p.add_argument("--fade", type=float, default=1.0, help="seconds a tracer takes to fade")
     p.add_argument("--json", default=None, help="write touches and events to this JSON file")
     args = p.parse_args()

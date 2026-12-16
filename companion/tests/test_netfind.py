@@ -55,3 +55,56 @@ def test_side_view_uses_centre_line():
     assert r is not None and r["method"] == "centreline"
     (x1, _), (x2, _) = r["net"]
     assert abs(x1 - 0.5) < 0.03 and abs(x2 - 0.5) < 0.03
+
+
+def _rec_gym_image():
+    """Low phone camera in a rec gym: long ceiling lights across the top, and a
+    bright wall behind the net so its top tape doesn't stand out; only the
+    bottom tape and the mesh above it do."""
+    h, w = 720, 1280
+    img = np.full((h, w, 3), (150, 150, 155), np.uint8)  # grey concrete
+    for y in (20, 95, 130):  # rows of ceiling lights and beams
+        cv2.line(img, (120, y), (1180, y), (250, 250, 250), 5)
+    cv2.rectangle(img, (0, 200), (w, 330), (225, 225, 228), -1)  # bright wall behind the net
+    cv2.rectangle(img, (0, 330), (w, 430), (60, 60, 70), -1)  # dark curtain lower down
+    cv2.rectangle(img, (0, 430), (w, h), (90, 150, 210), -1)  # wood floor
+    top, bot, x1, x2 = 252, 345, 180, 1100
+    for x in range(x1, x2, 13):  # mesh: dark strands
+        cv2.line(img, (x, top), (x, bot), (40, 40, 40), 1)
+    for y in range(top, bot, 13):
+        cv2.line(img, (x1, y), (x2, y), (40, 40, 40), 1)
+    cv2.line(img, (x1, top), (x2, top), (232, 232, 232), 4)  # top tape, lost against the wall
+    cv2.line(img, (x1, bot), (x2, bot), (240, 240, 240), 4)  # bottom tape, against the curtain
+    for x in (120, 1160):  # posts
+        cv2.rectangle(img, (x - 18, 240), (x + 18, 500), (170, 90, 30), -1)
+    return img, top / h
+
+
+def test_rec_gym_net_not_ceiling_lights():
+    img, top = _rec_gym_image()
+    r = detect_net(img)
+    assert r is not None
+    (x1, y1), (x2, y2) = r["net"]
+    assert abs(y1 - top) < 0.03 and abs(y2 - top) < 0.03, r
+
+
+def test_server_uses_median_of_frames():
+    from vbtracer.server import Session
+
+    class _Det:
+        def __call__(self, frame):
+            return []
+
+    s = Session(lambda: _Det())
+    img = _court_image()
+    rng = np.random.default_rng(1)
+    results = []
+    for i in range(5):
+        f = img.copy()
+        # A "player" standing in front of a different part of the net each time.
+        x = int(rng.integers(250, 950))
+        cv2.rectangle(f, (x, 200), (x + 120, 650), (30, 30, 200), -1)
+        results.append(s.find_net(f, first=(i == 0)))
+    assert results[:3] == [None, None, None]
+    (x1, y1), (x2, y2) = results[-1]["net"]
+    assert abs(y1 - 280 / 720) < 0.01 and abs(y2 - 280 / 720) < 0.01

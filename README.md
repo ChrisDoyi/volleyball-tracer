@@ -43,8 +43,10 @@ It prints `Listening on ws://127.0.0.1:8765` when ready.
 
 1. Open a match on YouTube. A small pill at the top right of the player should
    say **Tracing**. If it says "Helper app not running", start step 1.
-2. The net is found automatically a second or two after the video starts
-   playing (the pill says "net (auto) ✓"). If it's wrong or missing, click
+2. The net is found automatically about five seconds after the video starts
+   playing (the pill says "net (auto) ✓"). It looks at several frames at once,
+   so players walking in front of the net don't throw it off, and it ignores
+   long ceiling lights and balcony edges near the top of the picture. If it's wrong or missing, click
    **Set net** and click the two ends of the net, or **Auto net** to retry.
    Saved per video. The net lets the tracer count touches per side, spot
    blocks, and fade tracers when the ball crosses. With a camera behind the
@@ -61,8 +63,17 @@ It prints `Listening on ws://127.0.0.1:8765` when ready.
 
 - **Legend:** click a touch type to hide or show its tracers, e.g. hide
   everything but serves to study serve paths.
-- **Air time:** the last few touches, plus the average air time per touch type
-  (set tempo, serve flight time) for the video so far.
+- **Air time and speed:** the last few touches with their air time and ball
+  speed, plus the averages per touch type (set tempo, serve speed) for the
+  video so far.
+- **Speed on the video:** right after each touch a small "62 km/h" appears
+  where the ball left the hand, in the touch's colour. Speeds across the
+  picture are measured from the ball's own size (a 21 cm ball); speed towards
+  or away from the camera also needs the camera's distance to the net, which
+  the tracer works out from the first few serves. Treat the numbers as good
+  for comparing touches in the same video (this serve was faster than that
+  one), not as radar-gun exact. Turn them off in the extension settings
+  ("Show ball speed").
 - **Rallies:** click one to jump back to it. **Replay last rally at ½ speed**
   rewinds to the start of the last rally and plays it in slow motion, then goes
   back to normal speed.
@@ -105,6 +116,12 @@ The first run installs the AI add-on (a few minutes) and downloads a 6 MB
 volleyball model from the open-source VolleyVision project
 (github.com/Shaamallow/VolleyVision; no license stated, so personal use only).
 The download is pinned to one version and checked by hash.
+
+On an NVIDIA graphics card the helper hands the AI each frame at the video's
+own size (up to 1280 px wide). A far-away ball is only a dozen pixels across,
+and shrinking 720p frames to 960 px halved how often the AI was sure it saw the
+ball in phone footage, at no speed gain on an RTX 3080. Other computers use
+960 px; set it with `--capture-width 1280` (or lower on a slow machine).
 
 ## How it works
 
@@ -168,5 +185,6 @@ python tools/synthetic.py synthetic.mp4   # makes a test video
 - [x] Net crossings and blocks for end-line cameras (from the ball's size)
 - [ ] Tune on real indoor fixed-camera matches
 - [ ] Volleyball-trained ball model (TrackNetV3 or YOLO) on the RTX 3080
-- [ ] Court calibration (click 4 corners) for set and spike speed
+- [x] Ball speed after each touch (from the ball's size, learned camera distance)
+- [ ] Court calibration (click 4 corners) for exact speeds and landing spots
 - [ ] One-click installer; Chrome Web Store

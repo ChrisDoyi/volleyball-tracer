@@ -1,6 +1,6 @@
 # Volleyball Tracer: handoff notes
 
-Status as of 0.12.1 (2026-12-16). Read this first, then `README.md` (user-facing
+Status as of 0.12.2 (2026-12-16). Read this first, then `README.md` (user-facing
 features and setup) and `CODEX_PROMPT.md` (the next task, ready to paste).
 
 ## What it is
@@ -138,8 +138,8 @@ Two parts talk over a websocket (`ws://127.0.0.1:8765`):
 
 ## Test data and evals
 
-- Unit and simulation tests: `cd companion && python -m pytest -q`. **58 pass**
-  at 0.12.1 (61 with PRs #5 and #6), in about 30 s.
+- Unit and simulation tests: `cd companion && python -m pytest -q`. **68 pass**
+  at 0.12.2, in about 30 s. Score rules: `node companion/tools/eval/score_rules.test.cjs`.
   - `test_endview.py`: synthetic end-line rallies with labels, rally ends,
     resume, speed and floor.
   - `test_court.py`: calibration, 3D fits and the helper's court message.
@@ -234,11 +234,21 @@ Two parts talk over a websocket (`ws://127.0.0.1:8765`):
    shifts every later label. Physics labels exist only with the court marked.
 4. 8x scouting can stop on a ball tossed back over the net. It resumes after
    6 s at 1x. It could be tuned on real footage.
-5. **Automatic score counter** (Chris, requested 2026-12-16): start at 0-0,
-   the serving side won the previous point, Near/Far sides with a swap,
-   manual adjust for mid-game starts. Next Codex task; must show "?" rather
-   than a wrong score.
-6. Ideas:
+5. **Automatic score** (0.12.2, PR #9, `extension/score.js`): starts at
+   0-0, each serve gives the previous point to the serving side (Near/Far,
+   from `_serve_origin` in the tracker), with +/-, Set score and Swap sides
+   saved per video by video time. Shows "?" when a serve side is unclear, a
+   point may be missed or video wasn't tracked. Known problems:
+   - Rallies only turns it to "?" after the first skip (skipped time counts
+     as untracked). Next Codex task.
+   - 60 of 153 serves on the 19 clips have no clear side; 20 checked clear
+     sides were all right (`serve_score_report.md`).
+6. **Court-corner snapping** (0.12.2, PR #8, `vbtracer/court_snap.py`):
+   moves a click at most 12 px to a painted-line intersection, previews it,
+   and offers "Use original clicks". Synthetic: line error 27 → 2.6 px,
+   serve speed error 11% → 5%. On three real 640 px stills it found nothing
+   clean and kept the clicks. Unproven on real frames.
+7. Ideas:
    - landing spots on a court map (the 3D fit already knows them);
    - serve speed distribution per player or side;
    - a court-marking snap and auto-suggest feature.

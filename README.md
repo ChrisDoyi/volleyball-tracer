@@ -75,7 +75,8 @@ It prints `Listening on ws://127.0.0.1:8765` when ready.
   or away from the camera also needs the camera's distance to the net, which
   the tracer works out from the first few serves. Treat the numbers as good
   for comparing touches in the same video (this serve was faster than that
-  one), not as radar-gun exact. Turn them off in the extension settings
+  one), not as radar-gun exact. Readings far above the video's usual for that
+  touch type (the ball's size jumped about in the picture) are left out. Turn them off in the extension settings
   ("Show ball speed").
 - **Set height:** once a set comes down, "2.1 m above net" appears over its
   highest point, and the panel lists each set's height, the average, and the
@@ -93,8 +94,9 @@ It prints `Listening on ws://127.0.0.1:8765` when ready.
   points. On pre-analyzed video it jumps straight to the next serve; live, it
   plays at double speed until the next serve is spotted, then backs up a few
   seconds and plays the rally at normal speed.
-- **Keys** (on the video page): **]** next rally, **[** previous rally (or back
-  to the start of this one), **R** replay the last rally slowly, **G** rallies
+- **Keys** (on the video page): **]** next rally (if it hasn't been seen yet,
+  it fast-forwards at double speed until the next serve, then backs up to it),
+  **[** previous rally (or back to the start of this one), **R** replay the last rally slowly, **G** rallies
   only on/off, **H** tracers on/off. YouTube's own keys still work.
 - **Save all touches (CSV):** every touch with its time, rally, air time,
   speed and set height, for a spreadsheet.

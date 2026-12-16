@@ -146,8 +146,11 @@ stay off while you label.
 
 From the same video, open the popup and click **Export labels** to download
 the JSON. To compare against saved detections, label complete points in the
-clip's stretch from `NOTES.md`, including the first point in the clip. The
-scorer uses your point-over marks to split rallies and leaves the unfinished
+clip's stretch from `NOTES.md`. The scorer estimates your reaction lag from
+nearby tracker touches and matches within 0.20 seconds after correction.
+Each rally starts half a second before its first corrected touch and ends
+at its point-over mark. Flights in the gaps are reported separately. The
+scorer leaves the lead-in before the first labelled rally and the unfinished
 tail out of the score.
 
 ```sh

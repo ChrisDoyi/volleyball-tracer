@@ -2,6 +2,13 @@
 // The socket lives here (not in the page) so it works for localhost and for a
 // PC on the home network without mixed-content or local-network blocks.
 
+// Just reloaded for an update? Refresh the tab that asked for it.
+chrome.storage.local.get("reloadTab", ({ reloadTab }) => {
+  if (reloadTab == null) return;
+  chrome.storage.local.remove("reloadTab");
+  chrome.tabs.reload(reloadTab).catch(() => {});
+});
+
 chrome.runtime.onConnect.addListener((port) => {
   if (port.name !== "vbtracer") return;
   let ws = null;
@@ -40,6 +47,13 @@ chrome.runtime.onConnect.addListener((port) => {
   }
 
   port.onMessage.addListener((msg) => {
+    if (msg.type === "reload_extension") {
+      // Newer files on disk (the helper installed an update): reload, then
+      // refresh the tab that asked so it runs the new version.
+      const tab = port.sender && port.sender.tab ? port.sender.tab.id : null;
+      chrome.storage.local.set({ reloadTab: tab }, () => chrome.runtime.reload());
+      return;
+    }
     if (msg.type === "connect") {
       open(msg.server);
     } else if (ws && ws.readyState === WebSocket.OPEN) {

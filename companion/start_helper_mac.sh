@@ -1,6 +1,27 @@
 #!/bin/bash
 # Starts the Volleyball Tracer helper app. First run sets everything up.
+# A newer volleyball-tracer-prototype zip in Downloads is installed first.
 cd "$(dirname "$0")"
+ROOT="$(cd .. && pwd)"
+
+# (All in one block: bash reads it whole before this file gets replaced.)
+ZIP="$(ls -t "$HOME"/Downloads/volleyball-tracer-prototype*.zip 2>/dev/null | head -1)"
+if [ -n "$ZIP" ] && [ "$ZIP" -nt "$ROOT/.updated" ]; then
+  echo "Installing update from $(basename "$ZIP")..."
+  TMP="$(mktemp -d)"
+  if unzip -q "$ZIP" -d "$TMP" && [ -d "$TMP/volleyball-tracer/companion" ]; then
+    cp -R "$TMP/volleyball-tracer/." "$ROOT/"
+    touch "$ROOT/.updated"
+    rm -rf "$TMP"
+    echo "Updated. The tracer in Chrome reloads itself (if it says it's out of date, click reload on it in chrome://extensions)."
+    exec bash "$ROOT/companion/start_helper_mac.sh" "$@"
+  else
+    echo "That zip didn't look right; starting the version you have."
+    touch "$ROOT/.updated"
+  fi
+  rm -rf "$TMP"
+fi
+
 if [ ! -f .venv/.installed ]; then
   echo "Setting up for the first time, this takes a few minutes..."
   rm -rf .venv
@@ -8,9 +29,15 @@ if [ ! -f .venv/.installed ]; then
   source .venv/bin/activate
   python -m pip install --upgrade pip
   pip install -r requirements.txt || { echo "Install failed. Send a screenshot of this window."; exit 1; }
+  cp requirements.txt .venv/.requirements
   touch .venv/.installed
 else
   source .venv/bin/activate
+fi
+if ! cmp -s requirements.txt .venv/.requirements; then
+  echo "Installing new requirements..."
+  pip install -r requirements.txt || { echo "Install failed. Send a screenshot of this window."; exit 1; }
+  cp requirements.txt .venv/.requirements
 fi
 if [[ " $* " == *" --model "* ]] && ! python -c "import ultralytics" 2>/dev/null; then
   echo "Installing the AI add-on (one time, a few minutes)..."

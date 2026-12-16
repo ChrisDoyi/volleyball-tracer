@@ -49,8 +49,18 @@ It prints `Listening on ws://127.0.0.1:8765` when ready.
    is the near side, smaller the far side. That needs the volleyball model
    (`--model volleyball`); the basic motion detector can't measure the ball,
    so labels then follow the usual rally order.
-3. Play. Tracers fade after the next touch or net crossing. Fade time and line
-   width are in the extension's settings.
+3. Play. Each line fades from its tail as it ages, and fades out fully after
+   the next touch or net crossing. Tail length, fade time and line width are in
+   the extension's settings.
+
+### Updating
+
+Download the new zip and leave it in Downloads. In the helper's Terminal
+window press Ctrl+C, then the up arrow and Enter to run the start command
+again. It installs the newest zip from Downloads over your folder and starts.
+The tracer in Chrome notices the new version and reloads itself, along with the
+YouTube tab. (Updates before this one still need the extension's reload button
+in chrome://extensions once.)
 
 ### Slower computer? Pre-analyze
 

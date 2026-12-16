@@ -22,6 +22,7 @@ from .detectors import make_detector
 from .tracker import Tracker, TrackerConfig
 
 log = logging.getLogger("vbtracer")
+SLOW_MS = 0  # testing aid: pretend each frame takes this much longer
 
 
 class Session:
@@ -64,6 +65,8 @@ async def handler(ws, detector_factory, capture_width):
             start = time.perf_counter()
             jpeg = base64.b64decode(msg["jpeg"].split(",", 1)[-1])
             events = await asyncio.to_thread(session.process, float(msg["t"]), jpeg)
+            if SLOW_MS:
+                await asyncio.sleep(SLOW_MS / 1000)
             ms = (time.perf_counter() - start) * 1000
             await ws.send(json.dumps({"type": "result", "seq": msg.get("seq"), "t": msg["t"], "ms": round(ms, 1), "events": events}))
         elif typ == "reset":
@@ -96,7 +99,10 @@ def main():
     p.add_argument("--model", default=None, help="path to a YOLO model (.pt) trained on volleyballs")
     p.add_argument("--device", default=None, help="cuda, mps or cpu (default: best available)")
     p.add_argument("--capture-width", type=int, default=640, help="width of frames the extension sends")
+    p.add_argument("--simulate-slow", type=float, default=0, help=argparse.SUPPRESS)
     args = p.parse_args()
+    global SLOW_MS
+    SLOW_MS = args.simulate_slow
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(message)s")
     try:
         asyncio.run(main_async(args))

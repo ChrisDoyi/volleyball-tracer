@@ -1,5 +1,11 @@
 // Volleyball Tracer overlay: grabs frames from the page's video, sends them to
-// the companion app, and draws the returned ball path on top of the video.
+// the helper app, and draws the returned ball path on top of the video.
+//
+// Two modes:
+//  - Live: frames are traced as the video plays.
+//  - Pre-analyzed: for slower computers. The video is scanned ahead behind a
+//    progress screen (as fast as the helper app keeps up), then plays from the
+//    start with the saved tracers. Results are kept per video for rewatching.
 (() => {
   "use strict";
 
@@ -11,6 +17,7 @@
   let hud = null;
   let side = null;
   let statusEl = null;
+  let cover = null;
 
   let port = null;
   let connected = false;
@@ -20,15 +27,20 @@
   let lastSendAt = 0;
   let protectedVideo = false;
   let lastMs = null;
+  let lastCaptureMode = null;
 
-  const segments = new Map(); // id -> {label, pts: [{t,x,y}], end}
-  const flights = []; // recent {label, air}
+  const newStore = () => ({ segments: new Map(), flights: [] });
+  let live = newStore();
+  let cache = null; // {start, end, store}: pre-analyzed range of this video
+  let analyzing = null; // {start, end, store, prevMuted, prevRate, lastSeq, done}
+  const seqTarget = new Map(); // seq -> store the result belongs to
+
   let net = null; // [[x1,y1],[x2,y2]] normalized
-  let picking = null; // points while choosing the net
+  let picking = null;
   let showNetUntil = 0;
 
   const grab = document.createElement("canvas");
-  const grabCtx = grab.getContext("2d", { willReadFrequently: false });
+  const grabCtx = grab.getContext("2d");
 
   // ---------------------------------------------------------------- settings
   chrome.storage.sync.get(VBT_DEFAULTS, (s) => {
@@ -40,8 +52,8 @@
     const oldServer = settings.server;
     for (const [k, v] of Object.entries(changes)) settings[k] = v.newValue;
     if (settings.server !== oldServer) reconnect();
-    if (!settings.enabled) clearAll();
-    renderSide();
+    if (!settings.enabled) live = newStore();
+    renderSide(true);
   });
 
   // ------------------------------------------------------------- connection
@@ -49,7 +61,7 @@
     try {
       port = chrome.runtime.connect({ name: "vbtracer" });
     } catch (_) {
-      return; // extension reloaded; page needs a refresh
+      return; // extension was reloaded; the page needs a refresh
     }
     port.onMessage.addListener(onMessage);
     port.onDisconnect.addListener(() => {
@@ -69,10 +81,12 @@
   }
 
   function send(msg) {
-    if (port) {
-      try {
-        port.postMessage(msg);
-      } catch (_) {}
+    if (!port) return false;
+    try {
+      port.postMessage(msg);
+      return true;
+    } catch (_) {
+      return false;
     }
   }
 
@@ -84,15 +98,22 @@
       if (connected && !was) {
         sendConfig();
         send({ type: "reset" });
+        lastCaptureMode = null;
       }
-      if (!connected) setTimeout(reconnect, 3000);
+      if (!connected) {
+        if (analyzing) finishAnalysis(true);
+        setTimeout(reconnect, 3000);
+      }
       setStatus();
     } else if (msg.type === "hello") {
       captureWidth = msg.capture_width || 640;
     } else if (msg.type === "result") {
       inflight = Math.max(0, inflight - 1);
       lastMs = msg.ms;
-      applyEvents(msg.events || []);
+      const store = seqTarget.get(msg.seq) || live;
+      seqTarget.delete(msg.seq);
+      applyEvents(msg.events || [], store);
+      if (analyzing && analyzing.done && inflight === 0) completeAnalysis();
       setStatus();
     }
   }
@@ -104,32 +125,34 @@
   }
 
   // ---------------------------------------------------------------- events
-  function applyEvents(events) {
+  function applyEvents(events, store) {
     for (const ev of events) {
       switch (ev.type) {
         case "reset":
-          segments.clear();
+          if (store === live) store.segments.clear();
           break;
         case "segment_start":
-          segments.set(ev.seg, { label: ev.label, pts: [], end: null });
+          store.segments.set(ev.seg, { label: ev.label, pts: [], end: null });
           break;
         case "point": {
-          const s = segments.get(ev.seg);
+          const s = store.segments.get(ev.seg);
           if (s) s.pts.push({ t: ev.t, x: ev.x, y: ev.y });
           break;
         }
         case "segment_end": {
-          const s = segments.get(ev.seg);
+          const s = store.segments.get(ev.seg);
           if (s) s.end = ev.t;
           if (ev.reason === "touch" && ev.air_time != null) {
-            flights.unshift({ label: ev.label, air: ev.air_time });
-            flights.length = Math.min(flights.length, 6);
-            renderSide();
+            store.flights.push({ label: ev.label, air: ev.air_time, t: ev.t });
+            if (store === live) {
+              if (store.flights.length > 6) store.flights.shift();
+              renderSide(true);
+            }
           }
           break;
         }
         case "label": {
-          const s = segments.get(ev.seg);
+          const s = store.segments.get(ev.seg);
           if (s) s.label = ev.label;
           break;
         }
@@ -137,14 +160,24 @@
     }
   }
 
-  function clearAll() {
-    segments.clear();
-    if (ctx) ctx.clearRect(0, 0, canvas.width, canvas.height);
+  function inCache(t) {
+    return !!cache && t >= cache.start - 0.05 && t <= cache.end;
+  }
+
+  function activeStore(t) {
+    return inCache(t) ? cache.store : live;
   }
 
   // ------------------------------------------------------------- page setup
   function findVideo() {
     return document.querySelector("video.html5-main-video") || document.querySelector("video");
+  }
+
+  function el(tag, cls, text) {
+    const e = document.createElement(tag);
+    if (cls) e.className = cls;
+    if (text) e.textContent = text;
+    return e;
   }
 
   function attach(v) {
@@ -153,75 +186,94 @@
     container = v.closest(".html5-video-player") || v.parentElement;
     if (getComputedStyle(container).position === "static") container.style.position = "relative";
 
-    canvas = document.createElement("canvas");
-    canvas.className = "vbt-canvas";
+    canvas = el("canvas", "vbt-canvas");
     container.appendChild(canvas);
     ctx = canvas.getContext("2d");
     canvas.addEventListener("click", onPickClick);
 
-    hud = document.createElement("div");
-    hud.className = "vbt-hud";
-    statusEl = document.createElement("span");
-    statusEl.className = "vbt-pill";
-    const netBtn = document.createElement("button");
-    netBtn.className = "vbt-btn";
-    netBtn.textContent = "Set net";
-    netBtn.title = "Click the top and bottom of the net (or its two ends) on the video";
+    hud = el("div", "vbt-hud");
+    statusEl = el("span", "vbt-pill");
+    const netBtn = el("button", "vbt-btn", "Set net");
+    netBtn.title = "Click the two ends of the net on the video";
     netBtn.addEventListener("click", (e) => {
       e.stopPropagation();
       startPicking();
     });
-    hud.append(statusEl, netBtn);
+    const lenSel = el("select", "vbt-btn vbt-select");
+    for (const [val, label] of [
+      ["60", "Next 1 min"],
+      ["180", "Next 3 min"],
+      ["600", "Next 10 min"],
+      ["all", "Rest of video"],
+    ]) {
+      const o = el("option", null, label);
+      o.value = val;
+      lenSel.appendChild(o);
+    }
+    lenSel.addEventListener("click", (e) => e.stopPropagation());
+    const preBtn = el("button", "vbt-btn", "Pre-analyze");
+    preBtn.title = "For slower computers: scan ahead first, then play with tracers";
+    preBtn.addEventListener("click", (e) => {
+      e.stopPropagation();
+      startAnalysis(lenSel.value);
+    });
+    hud.append(statusEl, netBtn, lenSel, preBtn);
     container.appendChild(hud);
 
-    side = document.createElement("div");
-    side.className = "vbt-side";
+    side = el("div", "vbt-side");
     container.appendChild(side);
 
     v.addEventListener("seeking", onSeek);
     v.addEventListener("loadedmetadata", onNewMedia);
-    loadNet();
-    renderSide();
+    loadVideoData();
+    renderSide(true);
     setStatus();
     scheduleFrame();
   }
 
   function detach() {
     if (!video) return;
+    if (analyzing) finishAnalysis(true);
     video.removeEventListener("seeking", onSeek);
     video.removeEventListener("loadedmetadata", onNewMedia);
-    canvas && canvas.remove();
-    hud && hud.remove();
-    side && side.remove();
-    video = canvas = ctx = hud = side = statusEl = null;
-    segments.clear();
+    for (const n of [canvas, hud, side, cover]) n && n.remove();
+    video = canvas = ctx = hud = side = statusEl = cover = null;
+    live = newStore();
+    cache = null;
   }
 
   function onSeek() {
-    segments.clear();
-    send({ type: "reset" });
+    if (analyzing) return;
+    live = newStore();
+    lastCaptureMode = null; // the next live frame resets the tracker
+    renderSide(true);
   }
 
   function onNewMedia() {
-    segments.clear();
-    flights.length = 0;
+    if (analyzing) return;
+    live = newStore();
     protectedVideo = false;
-    loadNet();
+    loadVideoData();
     sendConfig();
     send({ type: "reset" });
-    renderSide();
+    renderSide(true);
   }
 
   function videoKey() {
     const id = new URLSearchParams(location.search).get("v");
-    return "net:" + (id || location.pathname);
+    return id || location.pathname;
   }
 
-  function loadNet() {
+  function loadVideoData() {
     const key = videoKey();
-    chrome.storage.local.get(key, (o) => {
-      net = o[key] || null;
+    cache = null;
+    chrome.storage.local.get(["net:" + key, "cache:" + key], (o) => {
+      if (key !== videoKey()) return;
+      net = o["net:" + key] || null;
+      const c = o["cache:" + key];
+      if (c) cache = deserializeCache(c);
       sendConfig();
+      setStatus();
     });
   }
 
@@ -247,59 +299,240 @@
     picking = null;
     canvas.classList.remove("vbt-picking");
     hud.classList.remove("vbt-attn");
-    chrome.storage.local.set({ [videoKey()]: net });
+    chrome.storage.local.set({ ["net:" + videoKey()]: net });
+    // A new net changes the labels, so saved analysis is out of date.
+    if (cache) {
+      cache = null;
+      chrome.storage.local.remove("cache:" + videoKey());
+    }
     showNetUntil = performance.now() + 2500;
     sendConfig();
     send({ type: "reset" });
+    lastCaptureMode = null;
     setStatus();
   }
 
   // ---------------------------------------------------------- frame capture
   function scheduleFrame() {
     if (!video) return;
-    if ("requestVideoFrameCallback" in video) {
-      const v = video;
+    const v = video;
+    if ("requestVideoFrameCallback" in v) {
       v.requestVideoFrameCallback((now, meta) => {
         if (v !== video) return;
-        captureFrame(meta.mediaTime);
+        onFrame(meta.mediaTime);
         scheduleFrame();
       });
     } else {
       setTimeout(() => {
-        captureFrame(video && video.currentTime);
+        if (v !== video) return;
+        onFrame(v.currentTime);
         scheduleFrame();
       }, 1000 / 30);
     }
   }
 
-  function captureFrame(t) {
-    if (!settings.enabled || !connected || protectedVideo || !video || video.paused) return;
-    if (inflight >= 2) {
-      // Companion is busy; drop this frame. Unstick if a reply got lost.
-      if (performance.now() - lastSendAt > 2000) inflight = 0;
-      return;
-    }
+  function grabJpeg() {
     const vw = video.videoWidth;
     const vh = video.videoHeight;
-    if (!vw || !vh) return;
+    if (!vw || !vh) return null;
     const w = Math.min(captureWidth, vw);
     const h = Math.round((w * vh) / vw);
     if (grab.width !== w || grab.height !== h) {
       grab.width = w;
       grab.height = h;
     }
-    let data;
     try {
       grabCtx.drawImage(video, 0, 0, w, h);
-      data = grab.toDataURL("image/jpeg", 0.8);
+      return grab.toDataURL("image/jpeg", 0.8);
     } catch (e) {
       protectedVideo = true; // DRM or cross-origin video: frames can't be read
       setStatus();
-      return;
+      return null;
     }
+  }
+
+  function sendFrame(t, store) {
+    const data = grabJpeg();
+    if (!data) return false;
+    const s = ++seq;
+    seqTarget.set(s, store);
+    if (seqTarget.size > 500) seqTarget.delete(seqTarget.keys().next().value);
     inflight++;
     lastSendAt = performance.now();
-    send({ type: "frame", t, seq: ++seq, jpeg: data });
+    return send({ type: "frame", t, seq: s, jpeg: data });
+  }
+
+  function onFrame(t) {
+    if (analyzing) return analysisFrame(t);
+    if (!settings.enabled || !connected || protectedVideo || !video || video.paused) return;
+    if (inCache(t)) {
+      lastCaptureMode = "cache";
+      return;
+    }
+    if (inflight >= 2) {
+      // Helper app is busy: skip this frame. Unstick if a reply got lost.
+      if (performance.now() - lastSendAt > 2000) inflight = 0;
+      return;
+    }
+    if (lastCaptureMode !== "live") {
+      send({ type: "reset" });
+      live = newStore();
+      lastCaptureMode = "live";
+    }
+    sendFrame(t, live);
+  }
+
+  // ------------------------------------------------------------ pre-analyze
+  function startAnalysis(len) {
+    if (analyzing || !video) return;
+    if (!connected) {
+      flashStatus("Start the helper app first");
+      return;
+    }
+    if (protectedVideo) return;
+    const start = video.currentTime;
+    const dur = isFinite(video.duration) ? video.duration : start + 600;
+    const end = len === "all" ? dur : Math.min(dur, start + parseFloat(len));
+    if (end - start < 2) return;
+
+    analyzing = {
+      start,
+      end,
+      store: newStore(),
+      prevMuted: video.muted,
+      prevRate: video.playbackRate,
+      rate: 1,
+      lastAdjust: performance.now(),
+      done: false,
+      startedAt: performance.now(),
+    };
+    showCover();
+    // The frame callback stops firing at the end of the video, so also watch for that.
+    analyzing.watch = setInterval(() => {
+      const a = analyzing;
+      if (!a || a.done || !video) return;
+      if (video.ended || video.currentTime >= a.end - 0.05) analysisFrame(a.end);
+      else if (video.paused && !video.seeking) video.play().catch(() => {});
+    }, 500);
+    sendConfig();
+    send({ type: "reset" });
+    lastCaptureMode = null;
+    video.muted = true;
+    video.playbackRate = 1;
+    video.play().catch(() => {});
+  }
+
+  function analysisFrame(t) {
+    const a = analyzing;
+    if (a.done || !video) return;
+    if (t >= a.end || video.ended) {
+      a.done = true;
+      video.pause();
+      if (inflight === 0) completeAnalysis();
+      else setTimeout(() => analyzing === a && completeAnalysis(), 5000);
+      return;
+    }
+    // Play as fast as the helper app keeps up: speed up when it is idle,
+    // slow down when frames queue.
+    const nowMs = performance.now();
+    if (nowMs - a.lastAdjust > 300) {
+      if (inflight > 6) a.rate = Math.max(0.25, a.rate * 0.75);
+      else if (inflight <= 2) a.rate = Math.min(16, a.rate * 1.25);
+      video.playbackRate = a.rate;
+      a.lastAdjust = nowMs;
+    }
+    if (inflight > 12) return; // drop rather than build a backlog
+    // 30 frames a second is plenty for tracing and doubles the scan speed of 60 fps video.
+    if (a.lastT != null && t - a.lastT < 1 / 35) return;
+    a.lastT = t;
+    sendFrame(t, a.store);
+    updateCover(t);
+  }
+
+  function completeAnalysis() {
+    const a = analyzing;
+    if (!a) return;
+    cache = { start: a.start, end: a.end, store: a.store };
+    chrome.storage.local.set({ ["cache:" + videoKey()]: serializeCache(cache) });
+    finishAnalysis(false);
+  }
+
+  function finishAnalysis(cancelled) {
+    const a = analyzing;
+    analyzing = null;
+    if (a) clearInterval(a.watch);
+    if (!a || !video) return;
+    hideCover();
+    video.muted = a.prevMuted;
+    video.playbackRate = a.prevRate || 1;
+    video.currentTime = a.start;
+    lastCaptureMode = null;
+    if (!cancelled) video.play().catch(() => {});
+    else video.pause();
+    renderSide(true);
+    setStatus();
+  }
+
+  function serializeCache(c) {
+    const segs = [];
+    for (const [id, s] of c.store.segments) {
+      const flat = [];
+      for (const p of s.pts) flat.push(+p.t.toFixed(3), +p.x.toFixed(4), +p.y.toFixed(4));
+      segs.push([id, s.label, s.end, flat]);
+    }
+    return { v: 1, start: c.start, end: c.end, segs, flights: c.store.flights };
+  }
+
+  function deserializeCache(d) {
+    if (!d || d.v !== 1) return null;
+    const store = newStore();
+    for (const [id, label, end, flat] of d.segs) {
+      const pts = [];
+      for (let i = 0; i + 2 < flat.length; i += 3) pts.push({ t: flat[i], x: flat[i + 1], y: flat[i + 2] });
+      store.segments.set(id, { label, end, pts });
+    }
+    store.flights = d.flights || [];
+    return { start: d.start, end: d.end, store };
+  }
+
+  function showCover() {
+    cover = el("div", "vbt-cover");
+    const box = el("div", "vbt-cover-box");
+    const title = el("div", "vbt-cover-title", "Analyzing video…");
+    const bar = el("div", "vbt-bar");
+    const fill = el("div", "vbt-bar-fill");
+    bar.appendChild(fill);
+    const info = el("div", "vbt-cover-info", "Starting…");
+    const cancel = el("button", "vbt-btn", "Cancel");
+    cancel.addEventListener("click", (e) => {
+      e.stopPropagation();
+      finishAnalysis(true);
+    });
+    box.append(title, bar, info, cancel);
+    cover.appendChild(box);
+    cover.addEventListener("click", (e) => e.stopPropagation());
+    container.appendChild(cover);
+    cover._fill = fill;
+    cover._info = info;
+  }
+
+  function updateCover(t) {
+    if (!cover || !analyzing) return;
+    const a = analyzing;
+    const frac = Math.min(1, Math.max(0, (t - a.start) / (a.end - a.start)));
+    cover._fill.style.width = (frac * 100).toFixed(1) + "%";
+    const elapsed = (performance.now() - a.startedAt) / 1000;
+    let info = `${Math.round(frac * 100)}%  ·  ${a.rate.toFixed(1)}× speed`;
+    if (frac > 0.03 && elapsed > 2) {
+      const left = Math.max(0, (elapsed / frac) * (1 - frac));
+      info += `  ·  about ${left < 60 ? Math.ceil(left) + " s" : Math.ceil(left / 60) + " min"} left`;
+    }
+    cover._info.textContent = info;
+  }
+
+  function hideCover() {
+    if (cover) cover.remove();
+    cover = null;
   }
 
   // ------------------------------------------------------------------- draw
@@ -319,6 +552,8 @@
     };
   }
 
+  let lastSideRender = 0;
+
   function draw() {
     requestAnimationFrame(draw);
     if (!video || !canvas) return;
@@ -335,19 +570,21 @@
     canvas.style.width = r.width + "px";
     canvas.style.height = r.height + "px";
     ctx.clearRect(0, 0, W, H);
-    if (!settings.enabled) return;
+    if (!settings.enabled || analyzing) return;
 
     const now = video.currentTime;
+    const store = activeStore(now);
     const lw = Math.max(1.5, settings.lineWidth * dpr * (r.height / 720));
     ctx.lineCap = "round";
     ctx.lineJoin = "round";
     ctx.lineWidth = lw;
 
-    for (const [id, s] of segments) {
+    for (const [id, s] of store.segments) {
+      if (!s.pts.length || s.pts[0].t > now + 0.02) continue;
       let alpha = 1;
       if (s.end != null && now > s.end) alpha = 1 - (now - s.end) / settings.fadeSec;
       if (alpha <= 0) {
-        segments.delete(id);
+        if (store === live) store.segments.delete(id);
         continue;
       }
       const pts = s.pts.filter((p) => p.t <= now + 0.02);
@@ -372,6 +609,7 @@
     if (showNet && (net || (picking && picking.length))) {
       const p = picking && picking.length ? picking : net;
       ctx.strokeStyle = "rgba(255,255,255,0.8)";
+      ctx.lineWidth = 2 * dpr;
       ctx.setLineDash([6 * dpr, 6 * dpr]);
       ctx.beginPath();
       ctx.moveTo(p[0][0] * W, p[0][1] * H);
@@ -380,11 +618,22 @@
       ctx.stroke();
       ctx.setLineDash([]);
     }
+
+    // In pre-analyzed playback the air-time list follows the video time.
+    if (store !== live && performance.now() - lastSideRender > 250) renderSide(true);
   }
 
   // --------------------------------------------------------------- HUD bits
+  let flashUntil = 0;
+  function flashStatus(text) {
+    if (!statusEl) return;
+    statusEl.textContent = text;
+    flashUntil = performance.now() + 2500;
+    setTimeout(setStatus, 2600);
+  }
+
   function setStatus() {
-    if (!statusEl || picking) return;
+    if (!statusEl || picking || performance.now() < flashUntil) return;
     let dot = "";
     let text = "";
     if (!settings.enabled) {
@@ -392,6 +641,12 @@
     } else if (protectedVideo) {
       dot = "bad";
       text = "This video is protected; can't trace it";
+    } else if (analyzing) {
+      dot = "ok";
+      text = "Analyzing…";
+    } else if (video && inCache(video.currentTime)) {
+      dot = "ok";
+      text = "Pre-analyzed" + (net ? "" : " · no net set");
     } else if (!connected) {
       dot = "bad";
       text = "Helper app not running";
@@ -399,38 +654,38 @@
       dot = "ok";
       text = "Tracing" + (lastMs != null ? ` · ${Math.round(lastMs)} ms` : "") + (net ? "" : " · no net set");
     }
-    statusEl.innerHTML = `<span class="vbt-dot ${dot}"></span>`;
+    statusEl.textContent = "";
+    statusEl.appendChild(el("span", "vbt-dot " + dot));
     statusEl.appendChild(document.createTextNode(text));
+  }
+
+  function currentFlights() {
+    if (video && inCache(video.currentTime)) {
+      const now = video.currentTime;
+      return cache.store.flights.filter((f) => f.t <= now).slice(-6).reverse();
+    }
+    return live.flights.slice(-6).reverse();
   }
 
   function renderSide() {
     if (!side) return;
+    lastSideRender = performance.now();
+    if (video && cache) setStatus();
     side.style.display = settings.enabled && (settings.showLegend || settings.showStats) ? "" : "none";
     side.textContent = "";
-    if (settings.showLegend) {
-      for (const [name, col] of Object.entries(VBT_COLORS)) {
-        const row = document.createElement("div");
-        row.className = "row";
-        row.innerHTML = `<span class="sw" style="background:${col}"></span>`;
-        row.appendChild(document.createTextNode(name));
-        side.appendChild(row);
-      }
-    }
-    if (settings.showStats && flights.length) {
-      const h = document.createElement("h4");
-      h.textContent = "Air time";
-      side.appendChild(h);
-      for (const f of flights) {
-        const row = document.createElement("div");
-        row.className = "row";
-        row.innerHTML = `<span class="sw" style="background:${VBT_COLORS[f.label] || "#fff"}"></span>`;
-        row.appendChild(document.createTextNode(f.label));
-        const val = document.createElement("span");
-        val.className = "val";
-        val.textContent = f.air.toFixed(2) + " s";
-        row.appendChild(val);
-        side.appendChild(row);
-      }
+    const row = (label, value) => {
+      const r = el("div", "row");
+      const sw = el("span", "sw");
+      sw.style.background = VBT_COLORS[label] || "#fff";
+      r.append(sw, document.createTextNode(label));
+      if (value) r.appendChild(el("span", "val", value));
+      return r;
+    };
+    if (settings.showLegend) for (const name of Object.keys(VBT_COLORS)) side.appendChild(row(name));
+    const fl = settings.showStats ? currentFlights() : [];
+    if (fl.length) {
+      side.appendChild(el("h4", null, "Air time"));
+      for (const f of fl) side.appendChild(row(f.label, f.air.toFixed(2) + " s"));
     }
   }
 
@@ -442,6 +697,7 @@
       const v = findVideo();
       if (v && v !== video) attach(v);
       else if (!v && video) detach();
+      if (video && !analyzing) setStatus();
     }, 1000);
     requestAnimationFrame(draw);
   }

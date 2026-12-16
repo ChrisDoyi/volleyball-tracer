@@ -1,0 +1,1 @@
+Net-finder input medians: for t0 in 20/80/140 s, 7 frames at t0 + 1.5*i (full 1280x720 from the video), each JPEG-encoded at quality 85 and decoded (cv2), resized to 960x540 with INTER_AREA, then np.median over the 7 as uint8; saved as PNG.

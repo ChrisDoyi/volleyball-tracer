@@ -21,6 +21,7 @@ class WhiteBall:
             if 4 <= area <= 900 and 0.5 < bw / max(1, bh) < 2:
                 out.append(Candidate(cents[i][0] / w, cents[i][1] / h, score=0.8, size=min(bw, bh) / h))
         return out
-server.make_detector = lambda *a, **k: WhiteBall()
-sys.argv = ['vbtracer.server']
-server.main()
+if __name__ == "__main__":
+    server.make_detector = lambda *a, **k: WhiteBall()
+    sys.argv = ['vbtracer.server']
+    server.main()

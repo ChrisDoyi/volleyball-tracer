@@ -50,10 +50,12 @@ for rally in range(3 if len(sys.argv) > 3 else 2):
         n = int(round(dur * FPS))
         ts = np.arange(n) / FPS
         pos = court.simulate(p0, v0, ts)
-        flights.append({"label": label, "t": t, "kmh": float(np.linalg.norm(v0) * 3.6)})
+        end = court.simulate(p0, v0, [n / FPS])[0]
+        flights.append({"label": label, "t": t, "kmh": float(np.linalg.norm(v0) * 3.6),
+                        "average_kmh": float(np.linalg.norm(end - p0) / (n / FPS) * 3.6)})
         for k in range(n):
             track.append((t + ts[k], pos[k]))
-        p0 = court.simulate(p0, v0, [n / FPS])[0]
+        p0 = end
         t += n / FPS
     t += GAP
 total = t + 0.5

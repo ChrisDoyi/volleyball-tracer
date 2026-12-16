@@ -1,43 +1,128 @@
-"""Run the helper on a synthetic court video (make_court_video.py, no gap) and compare speeds with truth.
-Run: python speed_replay.py STEP truth.json court.webm   (STEP 2 = 30 fps processing)
-Latest (0.12.0, STEP 2): shown 20/22, median 2.5%, max 9.5%; labels and rally ends correct."""
-import os as _os
-COMPANION = _os.path.abspath(_os.path.join(_os.path.dirname(__file__), "..", ".."))
-import sys, json
-sys.path.insert(0, COMPANION)
-import cv2, numpy as np
-exec(open(_os.path.join(_os.path.dirname(__file__), 'whiteball_helper.py')).read().split('server.make_detector')[0])
+"""Usage: python speed_replay.py 2 truth.json court.webm (generate both with make_court_video.py, no gap)."""
+import argparse
+import json
+from pathlib import Path
+import sys
+
+import cv2
+import numpy as np
+
+COMPANION = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(COMPANION))
+sys.path.insert(0, str(COMPANION / "tools"))
+from synthetic import end_net
+from whiteball_helper import WhiteBall
+from vbtracer import court
 from vbtracer.server import Session
-truth = json.load(open(sys.argv[2] if len(sys.argv) > 2 else 'truth.json'))
-s = Session(lambda: WhiteBall())
-sys.path.insert(0, _os.path.join(COMPANION, "tools")); from synthetic import end_net
-s.configure({"aspect": 16 / 9, "net": [list(p) for p in end_net()]})
-r = s.configure({"court": truth["corners"]})
-print("court", r["ok"], r["height_m"], r["behind_net_m"], r["net_height"])
-cap = cv2.VideoCapture(sys.argv[3] if len(sys.argv) > 3 else 'court.webm')
-fps = 60; f = 0; evs = []
-step = int(sys.argv[1]) if len(sys.argv) > 1 else 2  # 30 fps processing
-while True:
-    ok, img = cap.read()
-    if not ok: break
-    if f % step == 0:
-        img = cv2.resize(img, (960, 540))
-        ok2, jpg = cv2.imencode('.jpg', img, [cv2.IMWRITE_JPEG_QUALITY, 80])
-        evs += s.process(f / fps, jpg.tobytes())
-    f += 1
-sp = [e for e in evs if e["type"] == "speed"]
-ends = [e for e in evs if e["type"] in ("rally_end", "rally_resume")]
-print("rally events", [(e["type"], round(e["t"], 2), e.get("why")) for e in ends])
-errs = []
-for fl in truth["flights"]:
-    m = [e for e in sp if abs(e["flight"] - fl["t"]) < 0.08]
-    if m:
-        e = m[0]; err = (e["kmh"] - fl["kmh"]) / fl["kmh"]; errs.append(abs(err))
-        print(f'{fl["t"]:6.2f} {fl["label"]:8s} true {fl["kmh"]:5.1f}  got {e["kmh"]:4d} ±{e["sd"]:4.1f} ({e["label"]})  {err*100:+5.1f}%')
-    else:
-        print(f'{fl["t"]:6.2f} {fl["label"]:8s} true {fl["kmh"]:5.1f}  --')
-print(f"shown {len(errs)}/{len(truth['flights'])}  median {np.median(errs)*100:.1f}%  max {max(errs)*100:.1f}%  extra {len(sp)-len(errs)}")
-starts = [e for e in evs if e["type"] == "segment_start" and abs(e["t"] - e.get("flight", e["t"])) < 0.002]
-drops = {e["seg"] for e in evs if e["type"] == "drop"}
-print("flights", len([e for e in starts if e["seg"] not in drops]), "labels", [e["label"][:3] for e in starts if e["seg"] not in drops])
-print("relabels", [(round(e.get("t", 0), 2), e["seg"], e["label"]) for e in evs if e["type"] == "label"], "floors", [e["t"] for e in evs if e["type"] == "floor"])
+from vbtracer.tracker import Tracker
+
+
+def average_kmh(fit, duration):
+    """Endpoint displacement divided by flight time, in km/h."""
+    if duration <= 0:
+        raise ValueError("Flight duration must be positive")
+    end = court.simulate(fit.p0, fit.v0, [duration])[0]
+    return float(np.linalg.norm(end - fit.p0) / duration * 3.6)
+
+
+class SpeedComparisonTracker(Tracker):
+    def _report_speed(self, seg, t_end, events):
+        start = len(events)
+        super()._report_speed(seg, t_end, events)
+        for event in events[start:]:
+            if event["type"] == "speed" and t_end > event["flight"]:
+                _, fit, _, _ = self.last_fit
+                event["average_kmh"] = average_kmh(fit, t_end - event["flight"])
+
+
+def paired_speeds(truth, speeds):
+    """Use the same one-to-one set of matched flights for both methods."""
+    used = set()
+    for flight in truth:
+        choices = [(abs(event["flight"] - flight["t"]), i)
+                   for i, event in enumerate(speeds) if i not in used
+                   and abs(event["flight"] - flight["t"]) < 0.08 and "average_kmh" in event]
+        if not choices:
+            yield flight, None
+            continue
+        _, index = min(choices)
+        used.add(index)
+        yield flight, speeds[index]
+
+
+def error_stats(errors):
+    if not errors:
+        return "— | — | —"
+    return f"{np.median(np.abs(errors)):.2f}% | {max(map(abs, errors)):.2f}% | {np.std(errors):.2f} pp"
+
+
+def report(truth, events):
+    speeds = [e for e in events if e["type"] == "speed"]
+    ends = [e for e in events if e["type"] in {"rally_end", "rally_resume"}]
+    print("rally events", [(e["type"], round(e["t"], 2), e.get("why")) for e in ends])
+    rows = list(paired_speeds(truth, speeds))
+    errors = {}
+    print("  time  label       off hand, true / fit     endpoint average, true / fit (km/h)")
+    for fl, ev in rows:
+        true_average = fl.get("average_kmh")
+        truth_text = "—" if true_average is None else f"{true_average:.1f}"
+        if ev is None:
+            print(f'{fl["t"]:6.2f}  {fl["label"]:8s}    {fl["kmh"]:5.1f} / —          {truth_text} / —')
+            continue
+        print(f'{fl["t"]:6.2f}  {fl["label"]:8s}    {fl["kmh"]:5.1f} / {ev["kmh"]:4d}       {truth_text} / {ev["average_kmh"]:.1f}')
+        by_method = errors.setdefault(fl["label"], ([], [], []))
+        by_method[0].append(100 * (ev["kmh"] / fl["kmh"] - 1))
+        if true_average:
+            by_method[1].append(100 * (ev["average_kmh"] / true_average - 1))
+        by_method[2].append(100 * (ev["average_kmh"] / fl["kmh"] - 1))
+    matched = sum(ev is not None for _, ev in rows)
+    print(f"\nMatched {matched}/{len(rows)} | Extra speed events {len(speeds) - matched}")
+    print("\n| Label | Method and truth target | N | Median absolute error | Worst absolute error | SD of signed error |")
+    print("|---|---|---:|---:|---:|---:|")
+    for label in ("serve", "set", "attack"):
+        for method, values in zip(("Arc fit vs off-hand truth", "Endpoint average vs average truth",
+                                   "Endpoint average vs off-hand truth"), errors.get(label, ([], [], []))):
+            print(f"| {label} | {method} | {len(values)} | {error_stats(values)} |")
+    if any("average_kmh" not in fl for fl in truth):
+        print("\nAverage truth is absent in this fixture. Regenerate video and truth with make_court_video.py.")
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("step", type=int)
+    parser.add_argument("truth", type=Path)
+    parser.add_argument("video", type=Path)
+    args = parser.parse_args()
+    if args.step < 1:
+        parser.error("step must be at least 1")
+    truth = json.loads(args.truth.read_text())
+    session = Session(WhiteBall)
+    session.tracker = SpeedComparisonTracker(session.tracker.cfg)
+    session.configure({"aspect": 16 / 9, "net": [list(p) for p in end_net()]})
+    mark = session.configure({"court": truth["corners"]})
+    if not mark["ok"]:
+        parser.error("synthetic court could not be calibrated")
+    print("court", mark["ok"], mark["height_m"], mark["behind_net_m"], mark["net_height"])
+    cap = cv2.VideoCapture(str(args.video))
+    fps = cap.get(cv2.CAP_PROP_FPS)
+    if not cap.isOpened() or fps <= 0:
+        parser.error("could not read the synthetic video and its frame rate")
+    frame = 0
+    events = []
+    try:
+        while True:
+            ok, img = cap.read()
+            if not ok:
+                break
+            if frame % args.step == 0:
+                ok, jpg = cv2.imencode(".jpg", cv2.resize(img, (960, 540)), [cv2.IMWRITE_JPEG_QUALITY, 80])
+                if ok:
+                    events.extend(session.process(frame / fps, jpg.tobytes()))
+            frame += 1
+    finally:
+        cap.release()
+    report(truth["flights"], events)
+
+
+if __name__ == "__main__":
+    main()

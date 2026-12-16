@@ -107,6 +107,9 @@ class TrackerConfig:
     end_touch_margin: float = 0.14
     # A touch this near the net, soon after an attack, is a block.
     end_block_margin: float = 0.2
+    # Gravity measured in ball diameters (9.81 m/s^2 / 0.21 m), for flights seen
+    # in depth (end-line view), where picture paths bend with perspective.
+    gravity_diameters: float = 46.7
     end_block_window: float = 0.3
 
 
@@ -138,6 +141,10 @@ class Tracker:
         self.size_at_net = 0.0  # expected ball diameter (frame heights) at the net
         self.set_net(net)
         self.g_samples: list[float] = []
+        # Gravity measured in ball diameters on long flights (end-line view).
+        # Real gravity is 46.7 diameters/s^2, so this calibrates the detector's
+        # box size: boxes 10% too big make gravity look 10% weaker.
+        self.gd_samples: list[float] = []
         self.reset()
 
     # ------------------------------------------------------------------ setup
@@ -219,7 +226,7 @@ class Tracker:
         if len(pts) < 4 or not self.size_at_net:
             return None
         ts = np.array([p[0] for p in pts]) - t
-        q = self.size_at_net / np.array([p[4] for p in pts])
+        q = self.size_at_net * self._size_scale() / np.array([p[4] for p in pts])
         # Box sizes are never better than a few percent, whatever a few points say.
         floor = 0.04 * float(np.median(q))
         if ts[-1] - ts[0] < 0.05 or len(q) < 5:
@@ -316,6 +323,10 @@ class Tracker:
         ys = np.array([p[2] for p in pts])
         dt = t - t_end
         span = -ts[0]
+        if self.end_net is not None:
+            persp = self._predict_depth(pts, ts, dt, span)
+            if persp is not None:
+                return persp
         deg_x = 2 if (n >= 10 and span >= 0.4) else 1
         px = np.polyval(np.polyfit(ts, xs, deg_x), dt)
         if n >= 8 and span >= cfg.free_fit_span:
@@ -326,10 +337,69 @@ class Tracker:
             py = np.polyval(c, dt) + 0.5 * g * dt * dt
         return float(px), float(py)
 
+    def _predict_depth(self, pts, ts, dt, span):
+        """Prediction for a ball flying towards or away from the camera.
+
+        The ball's picture size gives its distance (w = 1 / size). Picture
+        coordinates (from the centre) times w are then its real position, in
+        ball diameters, where the path is a plain throw: straight across, gravity
+        down. Fit that and project back. None if sizes are missing.
+        """
+        cfg = self.cfg
+        sized = [i for i, p in enumerate(pts) if len(p) > 4 and p[4] > 0]
+        n = len(pts)
+        if len(sized) < 4 or len(sized) < 0.7 * n:
+            return None
+        tw = ts[sized]
+        w = 1.0 / np.array([pts[i][4] for i in sized])
+        if tw[-1] - tw[0] < 0.08:
+            cw = np.array([0.0, float(np.median(w))])
+        else:
+            cw = np.polyfit(tw, w, 1)
+            # (One pass of outlier removal, as for side-of-net sizes.)
+            res = np.abs(w - np.polyval(cw, tw))
+            keep = res <= 3 * 1.4826 * np.median(res) + 1e-9
+            if keep.sum() >= 4 and not keep.all():
+                cw = np.polyfit(tw[keep], w[keep], 1)
+        wf = np.polyval(cw, ts)
+        w_t = float(np.polyval(cw, dt))
+        if np.any(wf <= 0) or w_t <= 0:
+            return None
+        cx0 = cfg.aspect / 2
+        X = (np.array([p[1] for p in pts]) - cx0) * wf
+        Y = (np.array([p[2] for p in pts]) - 0.5) * wf
+        deg_x = 2 if (n >= 10 and span >= 0.4) else 1
+        px = np.polyval(np.polyfit(ts, X, deg_x), dt)
+        if n >= 8 and span >= cfg.free_fit_span:
+            py = np.polyval(np.polyfit(ts, Y, 2), dt)
+        else:
+            g = float(np.median(self.gd_samples)) if len(self.gd_samples) >= 3 else cfg.gravity_diameters
+            c = np.polyfit(ts, Y - 0.5 * g * ts * ts, 1)
+            py = np.polyval(c, dt) + 0.5 * g * dt * dt
+        return float(px / w_t + cx0), float(py / w_t + 0.5)
+
+    def _size_scale(self) -> float:
+        """Detector box size / true ball size, learned from gravity (1 until known)."""
+        if len(self.gd_samples) < 3:
+            return 1.0
+        return min(1.4, max(0.7, self.cfg.gravity_diameters / float(np.median(self.gd_samples))))
+
     def _learn_gravity(self, seg: Segment):
         pts = seg.points
         if len(pts) < 12 or pts[-1][0] - pts[0][0] < 0.4:
             return
+        if self.end_net is not None:
+            sized = [p for p in pts if len(p) > 4 and p[4] > 0]
+            if len(sized) >= 12 and len(sized) >= 0.8 * len(pts):
+                ts = np.array([p[0] for p in sized]) - sized[0][0]
+                w = 1.0 / np.array([p[4] for p in sized])
+                wf = np.polyval(np.polyfit(ts, w, 1), ts)
+                if np.all(wf > 0):
+                    Y = (np.array([p[2] for p in sized]) - 0.5) * wf
+                    gd = 2 * float(np.polyfit(ts, Y, 2)[0])
+                    if 15 < gd < 150:
+                        self.gd_samples.append(gd)
+                        self.gd_samples = self.gd_samples[-30:]
         ts = np.array([p[0] for p in pts]) - pts[0][0]
         ys = np.array([p[2] for p in pts])
         g = 2 * float(np.polyfit(ts, ys, 2)[0])

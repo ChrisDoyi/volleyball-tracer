@@ -141,3 +141,26 @@
 .vbt-cover .vbt-btn {
   align-self: center;
 }
+.vbt-side .row.click {
+  pointer-events: auto;
+  cursor: pointer;
+  border-radius: 4px;
+  margin: 0 -4px;
+  padding: 0 4px;
+}
+.vbt-side .row.click:hover {
+  background: rgba(255, 255, 255, 0.15);
+}
+.vbt-side .row.off {
+  opacity: 0.4;
+  text-decoration: line-through;
+}
+.vbt-side .play {
+  font-size: 9px;
+  width: 16px;
+  text-align: center;
+}
+.vbt-side .row.replay {
+  margin-top: 4px;
+  color: #ffd166;
+}

@@ -57,6 +57,16 @@ It prints `Listening on ws://127.0.0.1:8765` when ready.
    the next touch or net crossing. Tail length, fade time and line width are in
    the extension's settings.
 
+### Training tools (panel at the top left of the video)
+
+- **Legend:** click a touch type to hide or show its tracers, e.g. hide
+  everything but serves to study serve paths.
+- **Air time:** the last few touches, plus the average air time per touch type
+  (set tempo, serve flight time) for the video so far.
+- **Rallies:** click one to jump back to it. **Replay last rally at ½ speed**
+  rewinds to the start of the last rally and plays it in slow motion, then goes
+  back to normal speed.
+
 ### Updating
 
 Download the new zip and leave it in Downloads. On the Mac, press Ctrl+C in

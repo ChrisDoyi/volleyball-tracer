@@ -86,6 +86,7 @@
   let showCourtUntil = 0;
   let courtLines = null; // the marked court drawn back from the helper's camera
   let orphaned = false;
+  let labelRecord;
 
   const grab = document.createElement("canvas");
   const grabCtx = grab.getContext("2d");
@@ -97,6 +98,11 @@
   });
   chrome.storage.onChanged.addListener((changes, area) => {
     if (area === "local") {
+      const change = changes["labels:" + videoKey()];
+      if (change && settings.labelTouches) {
+        labelRecord = change.newValue || null;
+        renderSide();
+      }
       if ("netmem" in changes) {
         // Another tab (or the popup's Forget) changed the remembered gyms.
         const v = changes.netmem.newValue;
@@ -110,6 +116,7 @@
     for (const [k, v] of Object.entries(changes)) settings[k] = v.newValue;
     if (settings.server !== oldServer) reconnect();
     if ("showDebug" in changes) sendConfig();
+    if ("labelTouches" in changes) loadLabels();
     if ("skipDead" in changes) {
       if (skipBtn) skipBtn.classList.toggle("vbt-on", !!settings.skipDead);
       if (!settings.skipDead) stopFastForward();
@@ -615,8 +622,25 @@
     return id || location.pathname;
   }
 
+  chrome.runtime.onMessage.addListener((msg, sender, respond) => {
+    if (msg?.type === "label_video") respond({ videoId: video && videoKey() });
+  });
+
+  function loadLabels() {
+    labelRecord = undefined;
+    if (!video || !settings.labelTouches) return;
+    const id = videoKey();
+    const key = "labels:" + id;
+    chrome.storage.local.get(key, (data) => {
+      if (!video || !settings.labelTouches || id !== videoKey()) return;
+      labelRecord = data[key] || null;
+      renderSide();
+    });
+  }
+
   function loadVideoData() {
     const key = videoKey();
+    loadLabels();
     court = null;
     courtLines = null;
     chrome.storage.local.get(["net:" + key, "cache:" + key, "court:" + key], (o) => {
@@ -1970,6 +1994,21 @@
     const t = e.target;
     if (t && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName))) return;
     const k = e.key;
+    const key = k.toLowerCase();
+    const labelKind = key === "x" ? "touch" : key === "z" ? "point_over" : key === "backspace" ? "undo" : null;
+    if (settings.labelTouches && labelKind && !choosing) {
+      e.stopPropagation();
+      e.preventDefault();
+      if (e.repeat || !Number.isFinite(video.currentTime)) return;
+      const videoId = videoKey();
+      chrome.runtime.sendMessage({ type: "edit_labels", videoId, t: video.currentTime, kind: labelKind }, (reply) => {
+        const failed = chrome.runtime.lastError;
+        if (video && videoId === videoKey() && settings.labelTouches) {
+          flashStatus(failed ? "Could not save the mark" : reply?.message || "Could not save the mark", 1400);
+        }
+      });
+      return;
+    }
     if (!["[", "]", "r", "R", "g", "G", "h", "H", "t", "T"].includes(k)) return;
     e.stopPropagation();
     e.preventDefault();
@@ -2229,8 +2268,16 @@
 
   function renderSide() {
     if (!side) return;
-    side.style.display = settings.enabled && !settings.sideHidden && (settings.showLegend || settings.showStats) ? "" : "none";
+    side.style.display = !settings.sideHidden && (settings.labelTouches ||
+      (settings.enabled && (settings.showLegend || settings.showStats))) ? "" : "none";
     side.textContent = "";
+    if (settings.labelTouches && labelRecord !== undefined) {
+      const marks = labelRecord?.marks || [];
+      const touches = marks.filter((mark) => mark.kind === "touch").length;
+      const points = marks.length - touches;
+      side.appendChild(el("div", "keys vbt-label-count", `Labels: ${touches} touch${touches === 1 ? "" : "es"} · ${points} point${points === 1 ? "" : "s"}`));
+    }
+    if (!settings.enabled && settings.labelTouches) return;
     const hiddenTypes = settings.hiddenTypes || [];
     const row = (label, value) => {
       const r = el("div", "row");

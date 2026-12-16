@@ -136,6 +136,25 @@ It prints `Listening on ws://127.0.0.1:8765` when ready.
 - **Save all touches (CSV):** every touch with its time, rally, air time,
   speed and set height, for a spreadsheet.
 
+### Label touches by hand
+
+Open the Volleyball Tracer popup and turn on **Label touches**. With the
+video focused, press **X** for each contact and **Z** when the point ends.
+**Backspace** undoes the last mark if the playhead is within three seconds of
+it. The side panel counts the marks for the current video. The helper can
+stay off while you label.
+
+From the same video, open the popup and click **Export labels** to download
+the JSON. To compare against saved detections, label complete points in the
+clip's stretch from `NOTES.md`, including the first point in the clip. The
+scorer uses your point-over marks to split rallies and leaves the unfinished
+tail out of the score.
+
+```sh
+VBRES=1280 VB_TESTDATA=/path/to/testdata/data \
+  python companion/tools/eval/score_touches.py /path/to/labels.json clip14
+```
+
 ### Updating
 
 Download the new zip and leave it in Downloads. On the Mac, press Ctrl+C in

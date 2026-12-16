@@ -112,6 +112,13 @@ class Tracker:
             return
         (x1, y1), (x2, y2) = net
         a = self.cfg.aspect
+        angle = abs(math.degrees(math.atan2(y2 - y1, (x2 - x1) * a)))
+        if min(angle, 180 - angle) < 35:
+            # Camera behind the end line: the net runs across the picture, and a
+            # high ball on either side sits above it in the image, so crossing it
+            # in the picture says nothing. Fall back to rally-order labels.
+            self.net = None
+            return
         self.net = ((x1 * a, y1), (x2 * a, y2))
 
     def reset(self):

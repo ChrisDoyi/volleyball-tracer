@@ -1,8 +1,7 @@
 # Prompt for Codex (paste everything below the line)
 
-This prompt is updated with every release. Current version: 0.12.1
-(pre-analyze removed, touch-candidate audit, speed cross-check, touch
-labelling, fair touch scoring, outlier-rally audit).
+This prompt is updated with every release. Current version: 0.12.2
+(adds the automatic score and court-corner snapping).
 
 ---
 
@@ -18,8 +17,8 @@ volleyball video, filmed from a fixed camera behind the end line.
 2. `README.md`: user-facing features.
 3. The code: `extension/content.js`, `companion/vbtracer/{server,tracker,court}.py`
    and `companion/tests/`.
-4. `companion/tools/eval/touch_candidates.{py,md}`, `outlier_rallies.md` and
-   `score_touches.py`.
+4. `companion/tools/eval/touch_candidates.{py,md}`, `outlier_rallies.md`,
+   `score_touches.py`, `serve_score_report.md` and `extension/score.js`.
 5. Real test data: the `test-data` branch (`data/clipN/dets_1280.json.gz`,
    `NOTES.md`, `frames/`). Clone it next to the repo with
    `git clone -b test-data <repo> testdata`, then
@@ -32,7 +31,7 @@ volleyball video, filmed from a fixed camera behind the end line.
 - Don't download or run the VolleyVision model, and don't fetch YouTube video.
   Work from the saved detections on `test-data` and from synthetic video
   (`companion/tools/eval/make_court_video.py`).
-- Keep all of `cd companion && python -m pytest -q` passing (61 tests). Add
+- Keep all of `cd companion && python -m pytest -q` passing (68 tests, plus `node companion/tools/eval/score_rules.test.cjs`). Add
   tests for what you change.
 - Commit as `ChrisDoyi <107819380+ChrisDoyi@users.noreply.github.com>`. Work on
   a new branch, `codex/<topic>`, and open a PR into `main`. Don't push to
@@ -43,45 +42,30 @@ volleyball video, filmed from a fixed camera behind the end line.
 
 ## Tasks, in order
 
-1. **Automatic score counter** (Chris's request).
-   - Rule: the video starts at 0-0, and the side that serves a point won the
-     point before it. So each new serve gives the previous point to the
-     serving side. The first serve of the video gives no point.
-   - Sides are **Near** and **Far** (the camera's end and the other end),
-     not team names, because one camera can't tell teams apart. Teams swap
-     ends between sets, so add a "Swap sides" control.
-   - Which side served comes from the tracker's existing end-line side logic
-     (`_net_side`, `ball_side`, the size-based depth) at the serve's first
-     sighting. Report how sure it is. If a serve's side isn't clear, or a
-     rally might hold two points (a long lost-ball gap, as in clip5 27-61 s;
-     see `outlier_rallies.md`), show the score with a "?" and don't guess.
-     Accuracy over gimmicks: a wrong score is worse than no score.
-   - Manual adjust for videos that start mid-game: in the side panel, +/-
-     buttons for each side and a "Set score" box. Save per video
-     (`score:<videoKey>`) with the video time of each change, so seeking back
-     replays the score correctly from the saved start score.
-   - Show the score small in the side panel and on the rally card. On by
-     default, with a popup toggle to hide it.
-   - Evaluate on the 19 clips before shipping: for each, compare the
-     tracker's serve sides with the serving side seen in `frames/` stills,
-     and where a broadcast scoreboard is visible (clip1 goes 0-0 to 3-6),
-     compare the final score. Report per clip: serves found, serve sides
-     right, wrong and unsure, and points missed or double-counted.
-   - Tests: unit tests for the score rules (first serve, side swap, manual
-     start score, seeking back, unsure serve shows "?"), and a puppeteer check
-     that the panel shows and the +/- buttons work.
+1. **Keep the score through Rallies only.** Since PR #9, frames
+   aren't fed to the score while fast-forwarding (`!ff` in the result
+   handler). When 1x tracking resumes, the jump in video time past
+   `scoreCoverage + 1.5` adds an "untracked video" gap, so the score turns
+   to "?" for the rest of the video after the first skip. Chris uses Rallies
+   only most of the time, so this makes the score useless for him.
+   - Treat skipped time as covered when the skip started after a
+     `rally_end` and stopped on a ball the scout found that then became a
+     confirmed `serve_start`. Otherwise (the scout ran past a whole rally,
+     the viewer pressed `]`, a manual seek) keep the gap.
+   - Test: extend `browser_score.mjs` (or `browser_rallies_only.mjs`) to
+     play synthetic video with Rallies only on, and check the score stays a
+     number across a skip and shows the right total at the end.
 
-2. **Court-corner snapping.**
-   - When a corner is clicked in Mark court, the helper refines it to the
-     nearest intersection of two painted lines within about 12 px, using
-     OpenCV on the frame the extension sends. Add a protocol message for it.
-   - If no clean intersection is found, keep the click as it was. Never
-     move a click further than 12 px. Show the viewer where the point moved
-     to before the court is confirmed.
-   - Test on the `frames/` stills of 3+ clips (clip14 has basketball and
-     badminton lines, so include it): mark corners by eye, report how far
-     the snapped points move and whether the drawn-back court lines fit
-     better. Also check on synthetic video that speeds don't get worse.
+2. **Fewer unsure serves.** 60 of 153 serves on the 19 clips had no clear
+   side ("ambiguous" or "insufficient depth" in `_serve_origin`), and one is
+   enough to turn the score to "?" until the viewer sets it.
+   - Break the 60 down by reason and look at why (first sighting near the
+     net, toss seen too briefly, size noise on far serves).
+   - Try using more of the serve's first flight than 0.24 s, and, with the
+     court marked, the 3D fit's start point (the side is then exact).
+   - Never trade unsure for wrong: report right, wrong and unsure on the
+     checked stills (`serve_stills.json`) before and after. Keep a change
+     only if wrong stays at 0.
 
 3. **Score Chris's hand labels** (only if Chris has attached a labels file
    to this message; otherwise skip).
@@ -89,21 +73,17 @@ volleyball video, filmed from a fixed camera behind the end line.
      reaction lag, timing spread, precision, recall, mean extra touches per
      rally and the "between points" count.
    - Group the extra and missed touches by kind using the flags in
-     `touch_candidates.py` (short or sparse, small turn, after low and slow,
-     merged across a point break).
+     `touch_candidates.py`.
    - Propose a tracker rule only for a kind that explains most extras, with
-     its effect on the labelled rallies (extras removed, real touches lost).
-     Change the tracker only if no labelled real touch is lost and all
-     tests pass.
+     its effect on the labelled rallies. Change the tracker only if no
+     labelled real touch is lost and all tests pass.
 
 ## Send back (Chris will paste this to Claude)
 
 - Each PR link, branch name, and the files changed.
 - `pytest` output (pass and fail counts), and the browser test output if
   the extension changed.
-- Task 1: the per-clip serve-side table, the final scores against the
-  scoreboard where visible, and screenshots of the panel.
-- Task 2: snap distances and before/after line fit per clip, and the
-  synthetic speed numbers before and after.
+- Task 1: the browser test output with Rallies only on.
+- Task 2: unsure serves by reason, and right/wrong/unsure before and after.
 - Task 3, if done: the per-clip scores and the proposed rule with its effect.
 - Anything you weren't sure about or left unfinished.

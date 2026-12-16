@@ -49,6 +49,7 @@
   let netAuto = false; // was the net found automatically (vs clicked)?
   let netDetect = { tries: 0, results: [], busy: false, gaveUp: false, nextAt: 0 };
   let showNetUntil = 0;
+  let netAsk = null; // "Is this the net?" prompt after an automatic find
   let orphaned = false;
 
   const grab = document.createElement("canvas");
@@ -379,6 +380,24 @@
     hud.append(statusEl, netBtn, autoBtn, lenSel, preBtn);
     container.appendChild(hud);
 
+    // After an automatic find: is the line really on the top of the net?
+    netAsk = el("div", "vbt-ask");
+    const askText = el("span", null, "Is the dashed blue line on the top of the net?");
+    const yesBtn = el("button", "vbt-btn", "Yes");
+    const noBtn = el("button", "vbt-btn", "No, I'll mark it");
+    yesBtn.addEventListener("click", (e) => {
+      e.stopPropagation();
+      confirmAutoNet();
+    });
+    noBtn.addEventListener("click", (e) => {
+      e.stopPropagation();
+      hideNetAsk();
+      startPicking();
+    });
+    for (const b of [yesBtn, noBtn]) b.addEventListener("mousedown", (e) => e.stopPropagation());
+    netAsk.append(askText, yesBtn, noBtn);
+    container.appendChild(netAsk);
+
     side = el("div", "vbt-side");
     container.appendChild(side);
 
@@ -396,8 +415,8 @@
     if (picking) stopPicking();
     video.removeEventListener("seeking", onSeek);
     video.removeEventListener("loadedmetadata", onNewMedia);
-    for (const n of [canvas, hud, side, cover]) n && n.remove();
-    video = canvas = ctx = hud = side = statusEl = cover = null;
+    for (const n of [canvas, hud, side, cover, netAsk]) n && n.remove();
+    video = canvas = ctx = hud = side = statusEl = cover = netAsk = null;
     live = newStore();
     rallyLog = [];
     statsLog = {};
@@ -439,6 +458,8 @@
       net = saved ? (Array.isArray(saved) ? saved : saved.p) : null;
       netAuto = !!(saved && saved.auto);
       netDetect = { tries: 0, results: [], busy: false, gaveUp: false, nextAt: 0 };
+      if (net && netAuto && !saved.ok) showNetAsk();
+      else hideNetAsk();
       const c = o["cache:" + key];
       if (c) cache = deserializeCache(c);
       sendConfig();
@@ -491,6 +512,7 @@
     }
     // Finish on the click that ends the second press, so none of it reaches YouTube.
     if (e.type !== "click" || picking.length < 2) return;
+    hideNetAsk();
     net = picking;
     stopPicking();
     netAuto = false;
@@ -540,11 +562,11 @@
         cache = null;
         chrome.storage.local.remove("cache:" + videoKey());
       }
-      showNetUntil = performance.now() + 4000;
       sendConfig();
       send({ type: "reset" });
       lastCaptureMode = null;
-      flashStatus("Net found automatically ✓  (Set net to change it)", 4000);
+      flashStatus("Net found automatically", 4000);
+      showNetAsk();
       return;
     }
     if (d.tries >= 12) {
@@ -552,6 +574,24 @@
       if (d.forced) flashStatus("Couldn't find the net. Click Set net to mark it.", 6000);
       d.forced = false;
     }
+  }
+
+  function showNetAsk() {
+    if (!netAsk) return;
+    netAsk.classList.add("vbt-show");
+    showNetUntil = Infinity; // keep the line on screen while asking
+  }
+
+  function hideNetAsk() {
+    if (!netAsk) return;
+    netAsk.classList.remove("vbt-show");
+    if (showNetUntil === Infinity) showNetUntil = performance.now() + 1000;
+  }
+
+  function confirmAutoNet() {
+    hideNetAsk();
+    if (net) chrome.storage.local.set({ ["net:" + videoKey()]: { p: net, auto: true, ok: true } });
+    flashStatus("Net confirmed ✓", 2000);
   }
 
   function agreeingNets(results) {

@@ -46,8 +46,11 @@ It prints `Listening on ws://127.0.0.1:8765` when ready.
 2. The net is found automatically about five seconds after the video starts
    playing (the pill says "net (auto) ✓"). It looks at several frames at once,
    so players walking in front of the net don't throw it off, and it ignores
-   long ceiling lights and balcony edges near the top of the picture. If it's wrong or missing, click
-   **Set net** and click the two ends of the net, or **Auto net** to retry.
+   long ceiling lights and balcony edges near the top of the picture. It then
+   asks **"Is the dashed blue line on the top of the net?"**: click **Yes**, or
+   **No, I'll mark it** and click the two ends of the net. Gyms with balconies,
+   several courts side by side, or a camera on the floor can fool it, so it's
+   worth the one glance. You can always click **Set net** or **Auto net** later.
    Saved per video. The net lets the tracer count touches per side, spot
    blocks, and fade tracers when the ball crosses. With a camera behind the
    end line (the net runs across the picture) it tells the sides apart by the
@@ -154,7 +157,12 @@ ball in phone footage, at no speed gain on an RTX 3080. Other computers use
    (bouncing on the floor, rolling, being dribbled by the server), the point
    is over and those bounces are taken back off the screen and the stats.
    Spots where the detector keeps "seeing" a ball (a logo, a light, a spare
-   ball) are learned over a few seconds and ignored.
+   ball) are learned over a few seconds and ignored, and anything parked dead
+   still (a ball held on the far side, a ball cart) is ignored within a third
+   of a second.
+7. **Missed serve.** If the serve wasn't seen, a rally is still picked up
+   once several flights in a row are joined by touches and mostly up in the
+   air (players knocking a ball about low down between points don't count).
 
 ## Testing without the browser
 
@@ -183,7 +191,9 @@ python tools/synthetic.py synthetic.mp4   # makes a test video
 - [x] Pre-analyze mode for slower computers, saved per video
 - [x] Automatic net detection (net tapes and antennas; centre line for side views)
 - [x] Net crossings and blocks for end-line cameras (from the ball's size)
-- [ ] Tune on real indoor fixed-camera matches
+- [x] Tune on real indoor fixed-camera matches (9 gyms: pro, club, high school,
+      rec; Mikasa, Molten, white balls; raised, corner and floor cameras)
+- [ ] Net finder for floor-level cameras and multi-court halls (ask-to-confirm for now)
 - [ ] Volleyball-trained ball model (TrackNetV3 or YOLO) on the RTX 3080
 - [x] Ball speed after each touch (from the ball's size, learned camera distance)
 - [ ] Court calibration (click 4 corners) for exact speeds and landing spots

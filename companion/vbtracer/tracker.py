@@ -1415,15 +1415,54 @@ class Tracker:
     def _serve_origin(self, flight, points):
         """Estimate the side at the first sighting from the end-line depth fit."""
         line = self._q_line(points, flight, max_age=0.24)
-        if line is None:
-            return None, "insufficient depth"
-        q, slope, se = line
         margin = max(0.18, self.cfg.end_touch_margin)
+
         # Require the origin to be well away from the net and moving toward it.
         # A close-up toss or a first sighting at the net cannot identify a server.
-        if q > 0 and abs(q - 1) >= margin + 2 * se and (1 - q) * slope > 0:
-            return ("near" if q < 1 else "far"), "clear depth"
-        return None, "ambiguous depth"
+        def clear_side(fit):
+            if fit is not None:
+                q, slope, se = fit
+                if q > 0 and abs(q - 1) >= margin + 2 * se and (1 - q) * slope > 0:
+                    return "near" if q < 1 else "far"
+            return None
+
+        side = clear_side(line)
+        if side:
+            return side, "clear depth"
+
+        # A longer window steadies a noisy size fit. The early sizes still
+        # have to place the ball on the same side before we credit the serve.
+        early_side = None
+        if line is not None:
+            early = [p[4] for p in points if len(p) > 4 and p[4] > 0 and
+                     abs(p[0] - flight) <= 0.24]
+            depth = self.size_at_net * self._size_scale() / float(np.median(early))
+            if abs(depth - 1) >= margin:
+                early_side = "near" if depth < 1 else "far"
+            extended = clear_side(self._q_line(points, flight, max_age=0.40))
+            if extended and extended == early_side:
+                return extended, "clear depth with longer flight"
+
+        side = self._court_serve_origin(flight, points)
+        if side and (early_side is None or side == early_side):
+            return side, "clear calibrated flight"
+        return None, "ambiguous depth" if line is not None else "insufficient depth"
+
+    def _court_serve_origin(self, flight, points):
+        cam = self.court_cam
+        if cam is None or len(points) < 12 or points[-1][0] - flight < 0.35:
+            return None
+        if points[0][0] - flight > 0.05 or any(b[0] - a[0] > 0.16 for a, b in zip(points, points[1:])):
+            return None
+        fit = court.fit_flight(cam, points, flight, size_scale=self._court_size_scale())
+        if not court.trusted(fit, cam) or fit.rms_px > 2.5:
+            return None
+        _, y, z = fit.p0
+        # A good throw fit near the net may be a first sighting after the serve.
+        # Credit only a start toward an end line, flying toward the net.
+        if abs(z) >= 7 and 1 <= y <= 4.5 and z * fit.v0[2] < -3 * abs(z):
+            return "near" if z < 0 else "far"
+        return None
 
     def _update_track(self, t, pts, events):
         cfg = self.cfg

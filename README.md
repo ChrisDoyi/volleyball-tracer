@@ -84,22 +84,16 @@ It prints `Listening on ws://127.0.0.1:8765` when ready.
 
 - **Legend:** click a touch type to hide or show its tracers, e.g. hide
   everything but serves to study serve paths.
-- **Air time and speed:** the last four touches with their air time and ball
-  speed. Averages per touch type (set tempo and height, serve speed) are
-  folded away under "Averages"; click it to open. Only types with at least
-  three touches are listed.
-- **Speed on the video:** right after each touch a small "62 km/h" appears
-  where the ball left the hand, in the touch's colour. Speeds across the
-  picture are measured from the ball's own size (a 21 cm ball); speed towards
-  or away from the camera also needs the camera's distance to the net, which
-  the tracer works out from the first few serves. Treat the numbers as good
-  for comparing touches in the same video (this serve was faster than that
-  one), not as radar-gun exact. Readings far above the video's usual for that
-  touch type (the ball's size jumped about in the picture) are left out. Turn them off in the extension settings
-  ("Show ball speed").
+- **Air time:** the last four touches with their air time. Averages per
+  touch type (set tempo and height) are folded away under "Averages"; click it
+  to open. Only types with at least three touches are listed.
+- **Ball speed: off for now.** Measured from the ball's size in the picture,
+  it was too far off to trust (serves from 10 to 160 km/h in one club game), so
+  it isn't shown. An accurate version needs the camera calibrated from the
+  court lines; see the roadmap.
 - **Set height:** once a set comes down, "2.1 m above net" appears over its
   highest point, and the panel lists each set's height, the average, and the
-  highest set (click to watch). Measured from the ball's size like the speed;
+  highest set (click to watch). Measured from the ball's size;
   only given for balls that peak near the net, where it's reliable (sets,
   mostly). Within about 0.3 m in tests.
 - **Rally card:** when a point ends, a small card sums it up: rally number,
@@ -248,7 +242,7 @@ python tools/synthetic.py synthetic.mp4   # makes a test video
       "is it one of these?" when the automatic net is wrong
 - [ ] Net finder for floor-level cameras and multi-court halls (ask-to-confirm for now)
 - [ ] Volleyball-trained ball model (TrackNetV3 or YOLO) on the RTX 3080
-- [x] Ball speed after each touch (from the ball's size, learned camera distance)
+- [ ] Ball speed after each touch (the size-based version was too inaccurate and is off; needs the court calibration below)
 - [x] Set height above the net, rally summary card, rallies-only playback,
       keyboard shortcuts, rally clips with tracers (ideas from Balltime/Hudl,
       SwingVision and Toptracer)

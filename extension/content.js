@@ -40,6 +40,7 @@
   let touchLog = []; // every touch this video (live), for "fastest" and the CSV export
   const SPEED_TAG_SEC = 1.6; // how long a touch's speed stays on the video
   let replay = null; // { until, rate } while a rally replays in slow motion
+  const SPEEDS_ON = false; // ball speeds (km/h): hidden until they can be measured accurately
   const FF_RATE = 2; // "Rallies only": playback speed between points (live tracking)
   let ff = null; // { prevRate, endT } while fast-forwarding between points
   // "Rallies only": a point called over is skipped only after this many seconds
@@ -315,7 +316,9 @@
           break;
         }
         case "speed": {
-          // Ball speed just after the touch that started this flight.
+          // Ball speed just after the touch that started this flight. Off for
+          // now: from one uncalibrated camera it isn't accurate enough to show.
+          if (!SPEEDS_ON) break;
           store.speeds.set(ev.flight, ev.kmh);
           const s = store.segments.get(id);
           if (s) s.kmh = ev.kmh;
@@ -1152,14 +1155,15 @@
   function deserializeCache(d) {
     if (!d || d.v !== 1) return null;
     const store = newStore();
-    for (const [id, label, end, flat, flight, piece, kmh, peak] of d.segs) {
+    for (const [id, label, end, flat, flight, piece, savedKmh, peak] of d.segs) {
+      const kmh = SPEEDS_ON ? savedKmh : null;
       const pts = [];
       for (let i = 0; i + 2 < flat.length; i += 3) pts.push({ t: flat[i], x: flat[i + 1], y: flat[i + 2] });
       store.segments.set(id, { label, end, pts, flight: flight ?? id, piece: piece ?? undefined, kmh: kmh ?? undefined, peak: peak ?? undefined });
       if (kmh != null) store.speeds.set(flight ?? id, kmh);
       if (peak != null) store.heights.set(flight ?? id, peak);
     }
-    store.flights = d.flights || [];
+    store.flights = (d.flights || []).map((f) => (SPEEDS_ON ? f : { ...f, kmh: undefined }));
     // Rallies: flights that start with a serve, in time order.
     const firsts = new Map();
     for (const seg of store.segments.values()) {
@@ -2106,7 +2110,7 @@
     const sp = (kmh) => (settings.showSpeed && kmh != null ? ` · ${kmh} km/h` : "");
     const pk = (label, m) => (settings.showSpeed && label === "set" && m != null ? ` · ${m.toFixed(1)} m` : "");
     if (fl.length) {
-      side.appendChild(el("h4", null, settings.showSpeed ? "Last touches (air time · speed)" : "Air time"));
+      side.appendChild(el("h4", null, settings.showSpeed && SPEEDS_ON ? "Last touches (air time · speed)" : "Last touches (air time)"));
       for (const f of fl) side.appendChild(row(f.label, f.air.toFixed(2) + " s" + sp(f.kmh) + pk(f.label, f.peak)));
     }
     // Averages: folded away until clicked; one or two numbers per touch type

@@ -213,6 +213,12 @@
   }
 
   // ---------------------------------------------------------------- events
+  // While a rally clip is being checked or saved the video replays an older
+  // rally; tracking it again must not change or add to the rally list.
+  function ralliesFrozen(store) {
+    return store === live && !!(recording || clipPlan);
+  }
+
   function noteRally(list, ev) {
     // A flight starting with a serve opens a rally; later flights count as touches.
     if (Math.abs(ev.t - (ev.flight ?? ev.t)) > 0.002) return; // net-split continuation
@@ -242,6 +248,7 @@
           else store.idOffset = store.maxId + 1;
           break;
         case "rally_end": {
+          if (ralliesFrozen(store)) break;
           // Point over: later flights belong to the next rally.
           const list = store === live ? rallyLog : store.rallies;
           const r = [...list].reverse().find((x) => x.t <= ev.t);
@@ -253,6 +260,7 @@
           break;
         }
         case "net_cross": {
+          if (ralliesFrozen(store)) break;
           const list = store === live ? rallyLog : store.rallies;
           const r = [...list].reverse().find((x) => x.t <= ev.t);
           if (r && !r.closed) r.cross = (r.cross || 0) + 1;
@@ -275,8 +283,10 @@
             flight: ev.flight ?? ev.seg,
             piece: ev.part,
           });
-          noteRally(store === live ? rallyLog : store.rallies, ev);
-          if (store === live) onLiveFlight(ev);
+          if (!ralliesFrozen(store)) {
+            noteRally(store === live ? rallyLog : store.rallies, ev);
+            if (store === live) onLiveFlight(ev);
+          }
           break;
         case "point": {
           const s = store.segments.get(id);
@@ -299,7 +309,7 @@
         case "segment_end": {
           const s = store.segments.get(id);
           if (s) s.end = ev.t;
-          {
+          if (!ralliesFrozen(store)) {
             // When the ball was last seen in this rally (clips end just after).
             const list = store === live ? rallyLog : store.rallies;
             const r = [...list].reverse().find((x) => x.t <= ev.t + 0.05);
@@ -922,6 +932,11 @@
     if ("requestVideoFrameCallback" in v) {
       v.requestVideoFrameCallback((now, meta) => {
         if (v !== video) return;
+        const R = recording;
+        if (R && R.started && R.perFrame) {
+          drawRecFrame(R);
+          if (R.track && R.track.requestFrame) R.track.requestFrame();
+        }
         onFrame(meta.mediaTime);
         scheduleFrame();
       });
@@ -1454,8 +1469,10 @@
 
   function currentRallies() {
     const now = video ? video.currentTime : 0;
-    const list = video && inCache(now) ? cache.store.rallies : rallyLog;
-    return list.filter((r) => r.t <= now + 0.1);
+    // Pre-analyzed: the rallies up to here (no spoilers). Live: every rally
+    // watched so far, also after going back to an earlier one.
+    if (video && inCache(now)) return cache.store.rallies.filter((r) => r.t <= now + 0.1);
+    return rallyLog;
   }
 
   function fmtTime(t) {
@@ -1759,7 +1776,7 @@
   // the walk back. "⇩ clip" opens a small box to check and move both ends
   // and to choose the clip with tracers or the plain video.
   const CLIP_BEFORE = 2.5;
-  const CLIP_AFTER = 1.5;
+  const CLIP_AFTER = 0.75; // the ball is often still seen rolling for a moment
 
   function clipBounds(r, list) {
     const store = inCache(r.t) ? cache.store : live;
@@ -1897,7 +1914,10 @@
     const rc = document.createElement("canvas");
     rc.width = w;
     rc.height = h;
-    const stream = rc.captureStream(raw ? 60 : 30);
+    // Raw: one recorded frame for each frame of the video (from the video's
+    // own frame callback), so a 30 fps game isn't stored twice over.
+    const perFrame = raw && "requestVideoFrameCallback" in video;
+    const stream = rc.captureStream(perFrame ? 0 : 30);
     // The game's sound too, when the browser lets us have it.
     let audio = [];
     try {
@@ -1925,7 +1945,7 @@
     replay = null;
     const chunks = [];
     rec.ondataavailable = (e) => e.data.size && chunks.push(e.data);
-    recording = { rec, rc, rctx: rc.getContext("2d"), until, from, raw, audio, prevRate: video.playbackRate || 1, started: false };
+    recording = { rec, rc, rctx: rc.getContext("2d"), until, from, raw, audio, perFrame, track: stream.getVideoTracks()[0], prevRate: video.playbackRate || 1, started: false };
     rec.onstop = () => {
       for (const t of audio) t.stop();
       const blob = new Blob(chunks, { type: ext === "mp4" ? "video/mp4" : "video/webm" });
@@ -1962,7 +1982,7 @@
     if (!R || !R.started) return;
     const done = video.currentTime >= R.until || video.ended || (video.paused && video.currentTime > R.from + 0.5);
     if (!done) {
-      drawRecFrame(R);
+      if (!R.perFrame) drawRecFrame(R);
       return;
     }
     recording = null;

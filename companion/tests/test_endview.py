@@ -20,11 +20,13 @@ EXPECTED = [r[0] for r in END_RALLY]
 
 
 def run_end(fps=60.0, sizes=True, size_noise=0.0, bias=1.0, noise=0.0015, seed=1, n_rallies=2, low=False,
-            shift=0.0, extra=None, hide=None, court_marked=False):
+            shift=0.0, extra=None, hide=None, court_marked=False, rally=None):
     """shift: move the picture up (camera tilted down), so high balls leave the top.
     extra: function(fps) -> more (t, x, y, size) sightings (e.g. a ball carried around)."""
     rng = np.random.default_rng(seed)
     view = dict(cam=LOW_CAM, rally=LOW_RALLY, start=LOW_START) if low else {}
+    if rally:
+        view["rally"] = rally
     samples, touches, total = end_schedule(n_rallies, fps, **view)
     if extra:
         samples = samples + extra(fps)
@@ -284,3 +286,21 @@ def test_point_carries_on_after_the_ball_was_lost_a_while(hide):
     serves = [t for t, label in labels if label == "serve"]
     assert len(serves) == 2 and serves[1] > 12
     assert len([t for t, _ in labels if hide[1] <= t < 11]) >= 3
+
+
+def test_marked_court_sees_the_ball_hit_the_floor(monkeypatch):
+    """A kill: the bounce and the player catching the ball after it aren't
+    touches of the point. With the court marked the helper says where the ball
+    met the floor, and the overlay stops counting there."""
+    from synthetic import END_RALLY
+    from vbtracer import court
+
+    monkeypatch.setattr(court, "DRAG", 0.0)
+    rally = END_RALLY[:3] + [("attack", (-1.5, 0.11, 15.0), 0.45), ("dig", (-1.3, 1.3, 16.0), 0.75),
+                             ("dig", (-1.2, 1.0, 16.6), 0.45)]
+    _, touches, _ = end_schedule(1, 60.0, rally=rally)
+    _, events = run_end(n_rallies=1, rally=rally, court_marked=True)
+    floors = [e["t"] for e in events if e["type"] == "floor"]
+    kill_lands = touches[4][0]
+    assert floors and abs(floors[0] - kill_lands) < 0.1, (floors, kill_lands)
+    assert all(abs(f - kill_lands) < 0.1 for f in floors)

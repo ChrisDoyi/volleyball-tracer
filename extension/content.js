@@ -1,11 +1,9 @@
 // Volleyball Tracer overlay: grabs frames from the page's video, sends them to
 // the helper app, and draws the returned ball path on top of the video.
 //
-// Two modes:
-//  - Live: frames are traced as the video plays.
-//  - Pre-analyzed: for slower computers. The video is scanned ahead behind a
-//    progress screen (as fast as the helper app keeps up), then plays from the
-//    start with the saved tracers. Results are kept per video for rewatching.
+// Frames are traced live as the video plays. (The pre-analyzed playback code
+// below is no longer reachable from the player: scanning ahead couldn't run
+// much faster than the video itself.)
 (() => {
   "use strict";
 
@@ -40,7 +38,11 @@
   let touchLog = []; // every touch this video (live), for "fastest" and the CSV export
   const SPEED_TAG_SEC = 1.6; // how long a touch's speed stays on the video
   let replay = null; // { until, rate } while a rally replays in slow motion
-  const FF_RATE = 2; // "Rallies only": playback speed between points (live tracking)
+  const FF_RATE = 2; // ] mid-rally: speed while the current point plays out (still tracked)
+  // Between points: this fast, with the helper only watching for a ball in the
+  // air; then back a couple of seconds to play the serve at normal speed.
+  const FF_FAST = 8;
+  let ffCheck = null; // { from, until } back at normal speed after a ball was seen: was it a serve?
   let ff = null; // { prevRate, endT } while fast-forwarding between points
   // "Rallies only": a point called over is skipped only after this many seconds
   // of video with no ball (the tracker sometimes loses a high ball mid-point).
@@ -250,7 +252,8 @@
         list.push({ t: ev.t, touches: 1, end: ev.t });
         list.sort((a, b) => a.t - b.t);
       }
-    } else if (!open.closed && ev.t > open.end + 0.05) {
+    } else if (!open.closed && ev.t > open.end + 0.05 && !(open.floorT != null && ev.t > open.floorT - 0.02)) {
+      // (Not after the ball hit the floor: the bounce and the catch aren't touches.)
       open.touches++;
       open.end = ev.t;
     }
@@ -292,6 +295,18 @@
           if (store === live) onLiveRallyResume();
           break;
         }
+        case "floor": {
+          // The ball came down onto the floor (seen with the court marked): the
+          // point's touches end here.
+          if (ralliesFrozen(store)) break;
+          const list = store === live ? rallyLog : store.rallies;
+          const r = [...list].reverse().find((x) => x.t <= ev.t);
+          if (r && r.floorT == null) r.floorT = ev.t;
+          break;
+        }
+        case "airborne":
+          if (store === live) onAirborne(ev.t);
+          break;
         case "net_cross": {
           if (ralliesFrozen(store)) break;
           const list = store === live ? rallyLog : store.rallies;
@@ -381,7 +396,8 @@
           if (s.start != null && Math.abs(s.start - s.flight) < 0.002) {
             const list = store === live ? rallyLog : store.rallies;
             const r = [...list].reverse().find((x) => x.t <= s.start);
-            if (r && r.touches > 1) r.touches--;
+            const counted = !(r && r.floorT != null && s.start > r.floorT - 0.02);
+            if (r && r.touches > 1 && counted) r.touches--;
           }
           if (s.touch) removeRec(store, s.touch);
           if (store === live) renderSide(true);
@@ -408,7 +424,15 @@
     return (rec.air == null ? "end " : "") + rec.label + " " + rec.t.toFixed(1);
   }
 
+  // Did this flight start after the ball had already hit the floor?
+  function afterFloor(store, t) {
+    const list = store === live ? rallyLog : store.rallies;
+    const r = [...list].reverse().find((x) => x.t <= t + 0.05);
+    return !!(r && r.floorT != null && t > r.floorT - 0.02);
+  }
+
   function addRec(store, rec) {
+    if (afterFloor(store, rec.flight)) return; // a bounce or a catch, not a touch
     store.flights.push(rec);
     if (store !== live) return;
     if (store.flights.length > 6) store.flights.shift();
@@ -507,24 +531,6 @@
       e.stopPropagation();
       startPicking();
     });
-    const lenSel = el("select", "vbt-btn vbt-select");
-    for (const [val, label] of [
-      ["60", "Next 1 min"],
-      ["180", "Next 3 min"],
-      ["600", "Next 10 min"],
-      ["all", "Rest of video"],
-    ]) {
-      const o = el("option", null, label);
-      o.value = val;
-      lenSel.appendChild(o);
-    }
-    lenSel.addEventListener("click", (e) => e.stopPropagation());
-    const preBtn = el("button", "vbt-btn", "Pre-analyze");
-    preBtn.title = "For slower computers: scan ahead first, then play with tracers";
-    preBtn.addEventListener("click", (e) => {
-      e.stopPropagation();
-      startAnalysis(lenSel.value);
-    });
     const autoBtn = el("button", "vbt-btn", "Auto net");
     autoBtn.title = "Find the net automatically";
     autoBtn.addEventListener("click", (e) => {
@@ -546,7 +552,7 @@
       e.stopPropagation();
       setSkipDead(!settings.skipDead);
     });
-    hud.append(statusEl, netBtn, autoBtn, courtBtn, skipBtn, lenSel, preBtn);
+    hud.append(statusEl, netBtn, autoBtn, courtBtn, skipBtn);
     container.appendChild(hud);
     window.addEventListener("keydown", onKey, true);
 
@@ -613,7 +619,10 @@
   function onSeek() {
     if (analyzing) return;
     if (ownSeek) ownSeek = false;
-    else if (ff && !recording) stopFastForward(); // the viewer took over
+    else {
+      if (ff && !recording) stopFastForward(); // the viewer took over
+      ffCheck = null;
+    }
     ffPending = null;
     lastLiveFlight = null;
     lastDrawT = null;
@@ -658,8 +667,10 @@
       netDetect = { tries: 0, results: [], busy: false, gaveUp: false, nextAt: 0 };
       if (net && netAuto && !saved.ok) showNetAsk();
       else hideNetAsk();
-      const c = o["cache:" + key];
-      if (c) cache = deserializeCache(c);
+      // Pre-analyze is gone (it could never beat real time by much: the
+      // browser has to play the video to hand over its frames). Old scans
+      // are dropped to free the space.
+      if (o["cache:" + key]) chrome.storage.local.remove("cache:" + key);
       sendConfig();
       setStatus();
     });
@@ -1402,7 +1413,8 @@
     if (seqTarget.size > 500) seqTarget.delete(seqTarget.keys().next().value);
     inflight++;
     lastSendAt = performance.now();
-    return send({ type: "frame", t, seq: s, jpeg: data });
+    const scout = !!(ff && !ff.needEnd && store === live);
+    return send({ type: "frame", t, seq: s, jpeg: data, scout });
   }
 
   function onFrame(t) {
@@ -1713,6 +1725,7 @@
     checkClipPreview();
     checkFastForward();
     checkPendingSkip();
+    checkScoutResume();
     if (settings.skipDead && !analyzing && !recording && !replay && !video.paused && inCache(video.currentTime)) skipCachedDeadTime();
     const r = contentRect();
     const dpr = window.devicePixelRatio || 1;
@@ -1757,6 +1770,7 @@
         if (store === live) store.segments.delete(id);
         continue;
       }
+      if (settings.showTracers === false) continue;
       const k = pieceOf(s);
       if (!fits.has(k)) fits.set(k, fitFlight(flightPts.get(k), now));
       const fit = fits.get(k);
@@ -1805,7 +1819,7 @@
       ctx.stroke();
     }
     ctx.globalAlpha = 1;
-    if (settings.showSpeed) {
+    if (settings.showSpeed && settings.showTracers !== false) {
       drawSpeedTags(store, now, W, H, dpr, r.height, hiddenTypes);
       drawPeakTags(store, now, W, H, dpr, r.height, hiddenTypes);
     }
@@ -2078,6 +2092,8 @@
       if (r) setTimeout(() => showRallyCard(r, list, t, touchLog), 0);
       ff.needEnd = false;
       ff.endT = t;
+      ff.floor = video.currentTime;
+      video.playbackRate = FF_FAST;
       return;
     }
     // Wait a moment: if the ball turns up again the point carries on, and
@@ -2094,9 +2110,7 @@
     if (p.r) showRallyCard(p.r, p.list, p.endT, touchLog);
     if (!settings.skipDead || video.paused || analyzing || recording || replay || ff) return;
     if (inCache(video.currentTime)) return;
-    ff = { prevRate: video.playbackRate || 1, endT: p.endT };
-    video.playbackRate = FF_RATE;
-    flashStatus(`Between points: ×${FF_RATE} until the next serve`, 3000);
+    startFastScout(p.endT, video.currentTime);
   }
 
   function onLiveRallyResume() {
@@ -2148,10 +2162,12 @@
     const midRally = !!open && !open.closed && lastLiveFlight != null && now - lastLiveFlight < 4;
     if (!ff) ff = { prevRate: video.playbackRate || 1 };
     ff.endT = midRally ? null : now;
+    ff.floor = midRally ? null : now;
     ff.needEnd = midRally;
-    video.playbackRate = FF_RATE;
+    video.playbackRate = midRally ? FF_RATE : FF_FAST;
+    if (!midRally) lastCaptureMode = null;
     if (video.paused) video.play().catch(() => {});
-    flashStatus(`Fast-forwarding ×${FF_RATE} to the next serve…`, 3000);
+    flashStatus(midRally ? `Finishing this point at ×${FF_RATE}…` : `Fast-forwarding ×${FF_FAST} to the next serve…`, 3000);
   }
 
   // While fast-forwarding mid-rally: if no flights come for a while, the rally
@@ -2162,7 +2178,61 @@
     if (lastLiveFlight == null || now - lastLiveFlight > 4) {
       ff.needEnd = false;
       ff.endT = now;
+      ff.floor = now;
+      video.playbackRate = FF_FAST;
     }
+  }
+
+  function startFastScout(endT, floor) {
+    if (!ff) ff = { prevRate: video.playbackRate || 1 };
+    ff.endT = endT;
+    ff.floor = floor;
+    ff.needEnd = false;
+    video.playbackRate = FF_FAST;
+    lastCaptureMode = null; // the tracker starts afresh after scouting
+    flashStatus(`Between points: ×${FF_FAST} until the next serve`, 3000);
+  }
+
+  // Scouting at high speed found a ball flying: go back a little and play it
+  // at normal speed, so the serve is tracked from the toss.
+  function onAirborne(t) {
+    if (!ff || ff.needEnd || !video) return;
+    if (t < (ff.floor ?? ff.endT) + 0.3) return;
+    const samePoint = ff.endT != null && t < ff.endT + FF_SAME_POINT;
+    const target = Math.max(ff.floor ?? ff.endT + 0.5, t - 2.5);
+    stopFastForward();
+    if (video.currentTime - target > 0.3) {
+      rallyLog = rallyLog.filter((r) => r.t < target - 0.1);
+      ownSeek = true;
+      waitForServe = !samePoint;
+      video.currentTime = target;
+    }
+    lastCaptureMode = null;
+    // If no flight shows up soon it was a ball tossed back: carry on skipping.
+    ffCheck = { from: target, until: target + 6 };
+    flashStatus(samePoint ? "Point still going" : "Ball in play", 1500);
+  }
+
+  // Back at normal speed after a ball in the air: no flight by now means it
+  // wasn't a serve, so skip on.
+  function checkScoutResume() {
+    if (!ffCheck || !video) return;
+    if (!settings.skipDead || ff || recording || replay) {
+      ffCheck = null;
+      return;
+    }
+    if (lastLiveFlight != null && lastLiveFlight >= ffCheck.from - 0.1) {
+      ffCheck = null; // a point is under way
+      return;
+    }
+    const now = video.currentTime;
+    if (now < ffCheck.from - 1 || now > ffCheck.until + 30) {
+      ffCheck = null; // the viewer moved
+      return;
+    }
+    if (now < ffCheck.until || video.paused) return;
+    ffCheck = null;
+    startFastScout(now - FF_SAME_POINT, now);
   }
 
   function stopFastForward() {
@@ -2208,7 +2278,7 @@
     const t = e.target;
     if (t && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName))) return;
     const k = e.key;
-    if (!["[", "]", "r", "R", "g", "G", "h", "H"].includes(k)) return;
+    if (!["[", "]", "r", "R", "g", "G", "h", "H", "t", "T"].includes(k)) return;
     e.stopPropagation();
     e.preventDefault();
     const now = video.currentTime;
@@ -2233,9 +2303,16 @@
     } else if (k === "g" || k === "G") {
       setSkipDead(!settings.skipDead);
     } else if (k === "h" || k === "H") {
-      settings.enabled = !settings.enabled;
-      chrome.storage.sync.set({ enabled: settings.enabled });
-      flashStatus(settings.enabled ? "Tracers on" : "Tracers off", 1500);
+      // The side panel (legend, touches, rallies) on or off; nothing else changes.
+      settings.sideHidden = !settings.sideHidden;
+      chrome.storage.sync.set({ sideHidden: settings.sideHidden });
+      renderSide(true);
+      flashStatus(settings.sideHidden ? "Panel hidden (H to show)" : "Panel shown", 1500);
+    } else if (k === "t" || k === "T") {
+      // Tracers on the video on or off; tracking, stats and rallies only carry on.
+      settings.showTracers = !settings.showTracers;
+      chrome.storage.sync.set({ showTracers: settings.showTracers });
+      flashStatus(settings.showTracers ? "Tracers on" : "Tracers off (T to show)", 1500);
     }
   }
 
@@ -2468,7 +2545,7 @@
     if (!side) return;
     lastSideRender = performance.now();
     if (video && cache) setStatus();
-    side.style.display = settings.enabled && (settings.showLegend || settings.showStats) ? "" : "none";
+    side.style.display = settings.enabled && !settings.sideHidden && (settings.showLegend || settings.showStats) ? "" : "none";
     side.textContent = "";
     const hiddenTypes = settings.hiddenTypes || [];
     const row = (label, value) => {
@@ -2491,18 +2568,19 @@
       return r;
     };
     if (settings.showLegend) {
-      for (const name of Object.keys(VBT_COLORS)) {
-        const r = row(name);
-        if (hiddenTypes.includes(name)) r.classList.add("off");
+      for (const g of VBT_GROUPS) {
+        const off = g.types.every((t) => hiddenTypes.includes(t));
+        const r = row(g.types[0]);
+        r.lastChild.textContent = g.name;
+        if (off) r.classList.add("off");
         side.appendChild(
           clickable(r, () => {
             const h = new Set(settings.hiddenTypes || []);
-            if (h.has(name)) h.delete(name);
-            else h.add(name);
+            for (const t of g.types) off ? h.delete(t) : h.add(t);
             settings.hiddenTypes = [...h];
             chrome.storage.sync.set({ hiddenTypes: settings.hiddenTypes });
             renderSide(true);
-          }, `Click to ${hiddenTypes.includes(name) ? "show" : "hide"} ${name} tracers`)
+          }, `Click to ${off ? "show" : "hide"} ${g.name} tracers`)
         );
       }
     }
@@ -2593,7 +2671,7 @@
       const exp = el("div", "row replay", "⇩ Save all touches (CSV)");
       side.appendChild(clickable(exp, () => exportTouches(touches), "Download every touch with its time, rally, air time, speed and set height"));
     }
-    side.appendChild(el("div", "keys", "Keys: [ ] rallies · R replay · G rallies only · H hide"));
+    side.appendChild(el("div", "keys", "Keys: [ ] rallies · R replay · G rallies only · T tracers · H this panel"));
   }
 
   function currentTouches() {

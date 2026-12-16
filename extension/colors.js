@@ -1,13 +1,23 @@
 // Shared palette (same as companion/vbtracer/render.py).
+// Serve and set stand out (lavender: this started as a setting tool); every
+// other touch shares one colour, so a pass or dig read as the wrong touch
+// type doesn't paint the rally in misleading colours.
+const VBT_OTHER = "#06D6A0";
 const VBT_COLORS = {
   serve: "#FFD166",
-  receive: "#06D6A0",
-  dig: "#F78C6B",
-  set: "#4CC9F0",
-  attack: "#EF476F",
-  block: "#B388FF",
-  free: "#FFFFFF",
+  set: "#C8A2FF",
+  receive: VBT_OTHER,
+  dig: VBT_OTHER,
+  attack: VBT_OTHER,
+  block: VBT_OTHER,
+  free: VBT_OTHER,
 };
+// Legend rows: each hides or shows its touch types together.
+const VBT_GROUPS = [
+  { name: "serve", types: ["serve"] },
+  { name: "set", types: ["set"] },
+  { name: "other touches", types: ["receive", "dig", "attack", "block", "free"] },
+];
 
 const VBT_DEFAULTS = {
   enabled: true,
@@ -23,4 +33,6 @@ const VBT_DEFAULTS = {
   avgOpen: false, // averages section of the side panel unfolded
   showDebug: false,
   hiddenTypes: [], // touch types whose tracers are hidden (click them in the legend)
+  showTracers: true, // T: tracers on the video (tracking, stats and rallies only carry on)
+  sideHidden: false, // H: side panel hidden
 };

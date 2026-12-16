@@ -10,14 +10,15 @@ import cv2
 import numpy as np
 
 # Same palette as the extension (hex RGB).
+_OTHER = "#06D6A0"
 COLORS_HEX = {
     "serve": "#FFD166",
-    "receive": "#06D6A0",
-    "dig": "#F78C6B",
-    "set": "#4CC9F0",
-    "attack": "#EF476F",
-    "block": "#B388FF",
-    "free": "#FFFFFF",
+    "receive": _OTHER,
+    "dig": _OTHER,
+    "set": "#C8A2FF",
+    "attack": _OTHER,
+    "block": _OTHER,
+    "free": _OTHER,
 }
 
 

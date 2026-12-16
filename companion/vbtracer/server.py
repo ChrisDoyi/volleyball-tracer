@@ -11,6 +11,7 @@ import argparse
 import asyncio
 import base64
 import json
+import math
 import logging
 import os
 import time
@@ -40,6 +41,8 @@ class Session:
         self.net_frames: list[np.ndarray] = []
         self.net_hints: list = []  # nets the user confirmed before, with their gym's fingerprint
         self.court_corners = None  # the viewer's court clicks, to redo the camera if the frame changes
+        self.scout_prev = None  # (t, sightings) of the last scouting frame
+        self.scout_hits = 0
 
     def find_net(self, frame: np.ndarray, first: bool):
         """Look for the net in the median of the last few frames sent for it.
@@ -105,10 +108,13 @@ class Session:
         if hasattr(self.detector, "reset"):
             self.detector.reset()
 
-    def process(self, t: float, jpeg: bytes) -> list[dict]:
+    def process(self, t: float, jpeg: bytes, scout: bool = False) -> list[dict]:
         frame = cv2.imdecode(np.frombuffer(jpeg, np.uint8), cv2.IMREAD_COLOR)
         if frame is None:
             return []
+        if scout:
+            return self.scout(t, self.detector(frame))
+        self.scout_prev = None
         h, w = frame.shape[:2]
         if abs(self.tracker.cfg.aspect - w / h) > 1e-3:
             self.tracker.cfg.aspect = w / h
@@ -117,6 +123,40 @@ class Session:
         cands = self.detector(frame)
         self.last_cands = [[round(c.x, 4), round(c.y, 4), round(c.score, 2), round(c.size, 4)] for c in cands[:30]]
         return self.tracker.update(t, cands)
+
+
+    def scout(self, t: float, cands) -> list[dict]:
+        """Fast-forwarding between points: frames come too far apart to track,
+        so only say when a ball is flying (above the net tape, and moving
+        between frames) two frames running. The overlay then goes back a
+        couple of seconds and plays the start of the point at normal speed."""
+        a = self.tracker.cfg.aspect
+        floor = max(0.3, getattr(self.detector, "start_score", 0.0))
+        net = self.tracker.net_raw
+        up = []
+        for c in cands:
+            if c.score < floor:
+                continue
+            if net is not None:
+                (x1, y1), (x2, y2) = net
+                tape = y1 + (y2 - y1) * (c.x - x1) / (x2 - x1) if x2 != x1 else min(y1, y2)
+                if c.y > tape:
+                    continue
+            up.append((c.x * a, c.y))
+        prev = self.scout_prev
+        self.scout_prev = (t, up)
+        moving = False
+        if prev and 0 < t - prev[0] < 1.0:
+            for x, y in up:
+                d = min((math.hypot(x - px, y - py) for px, py in prev[1]), default=None)
+                if d is not None and 0.02 < d < 0.6:
+                    moving = True
+                    break
+        self.scout_hits = self.scout_hits + 1 if moving else 0
+        if self.scout_hits >= 2:
+            self.scout_hits = 0
+            return [{"type": "airborne", "t": t}]
+        return []
 
 
 def default_width(det) -> int:
@@ -156,7 +196,7 @@ async def handler(ws, detector_factory, capture_width, detector_kind=None):
         if typ == "frame":
             start = time.perf_counter()
             jpeg = base64.b64decode(msg["jpeg"].split(",", 1)[-1])
-            events = await asyncio.to_thread(session.process, float(msg["t"]), jpeg)
+            events = await asyncio.to_thread(session.process, float(msg["t"]), jpeg, bool(msg.get("scout")))
             if SLOW_MS:
                 await asyncio.sleep(SLOW_MS / 1000)
             ms = (time.perf_counter() - start) * 1000

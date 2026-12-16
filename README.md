@@ -1,8 +1,9 @@
 # Volleyball Tracer
 
 Draws thin ball-path tracers over volleyball videos on YouTube while you watch,
-coloured by touch type (serve, receive, set, attack, block, dig, free ball),
-fading after the next contact or net crossing. Shows air time per touch.
+coloured by touch type (serve yellow, set lavender, every other touch one
+shared colour), fading after the next contact or net crossing. Shows air time
+per touch, and ball speed once the court is marked.
 
 It has two parts:
 
@@ -82,15 +83,24 @@ It prints `Listening on ws://127.0.0.1:8765` when ready.
 
 ### Training tools (panel at the top left of the video)
 
-- **Legend:** click a touch type to hide or show its tracers, e.g. hide
-  everything but serves to study serve paths.
+- **Legend:** serve, set and "other touches". Click one to hide or show its
+  tracers, e.g. hide everything but sets to study setting.
 - **Air time:** the last four touches with their air time. Averages per
   touch type (set tempo and height) are folded away under "Averages"; click it
   to open. Only types with at least three touches are listed.
-- **Ball speed: off for now.** Measured from the ball's size in the picture,
-  it was too far off to trust (serves from 10 to 160 km/h in one club game), so
-  it isn't shown. An accurate version needs the camera calibrated from the
-  court lines; see the roadmap.
+- **Ball speed (mark the court once per gym):** click **Mark court** and
+  click the four corners of the far half of the court (a small map shows which
+  corner is next, with a magnifier under the pointer; arrow keys nudge the last
+  click). The helper works out the camera and draws every court line back over
+  the video; if they sit on the real lines, click **Yes, use it**. Each flight
+  is then fitted in 3D (gravity and air drag) and its speed off the hand is
+  shown as "62 km/h" where it started, in the panel, on the rally card and in
+  the CSV. Only speeds the fit is sure of are shown. In a simulated end-line
+  game the median error was 2.5% (worst 9.5%). The court is remembered with
+  the gym's net for later videos from the same camera spot. With the court
+  marked, sets and spikes are also recognised from their path, and a ball that
+  hits the floor ends the point's touch count (the bounce and the player
+  catching it don't count).
 - **Set height:** once a set comes down, "2.1 m above net" appears over its
   highest point, and the panel lists each set's height, the average, and the
   highest set (click to watch). Measured from the ball's size;
@@ -112,16 +122,17 @@ It prints `Listening on ws://127.0.0.1:8765` when ready.
   **Replay last rally at ½ speed** rewinds to the start of the last rally and
   plays it in slow motion, then goes back to normal speed.
 - **Rallies only** (button at the top, or the G key): skips the time between
-  points. On pre-analyzed video it jumps straight to the next serve; live, it
-  plays at double speed until the next serve is spotted, then backs up a few
-  seconds and plays the rally at normal speed. It waits 2.5 s after a point
+  points. It plays at 8x while the helper only watches for a ball flying above
+  the net, then backs up 2.5 s and plays the serve at normal speed (if no serve
+  follows within 6 s, it was a ball tossed back and skipping carries on). It waits 2.5 s after a point
   seems over before speeding up, and if the ball turns up again within a few
   seconds (a high ball the tracker lost for a moment) the point carries on at
   normal speed with no jump back.
 - **Keys** (on the video page): **]** next rally (if it hasn't been seen yet,
   it fast-forwards at double speed until the next serve, then backs up to it),
   **[** previous rally (or back to the start of this one), **R** replay the last rally slowly, **G** rallies
-  only on/off, **H** tracers on/off. YouTube's own keys still work.
+  only on/off, **T** tracers on/off, **H** side panel on/off. Tracking, stats
+  and rallies only carry on whatever is hidden. YouTube's own keys still work.
 - **Save all touches (CSV):** every touch with its time, rally, air time,
   speed and set height, for a spreadsheet.
 
@@ -134,14 +145,6 @@ command again. On Windows, close the helper window and double-click
 The tracer in Chrome notices the new version and reloads itself, along with the
 YouTube tab. (Updates before this one still need the extension's reload button
 in chrome://extensions once.)
-
-### Slower computer? Pre-analyze
-
-Pick a length next to **Pre-analyze** on the player (next 1, 3 or 10 minutes,
-or the rest of the video) and click it. The video is scanned ahead behind a
-progress screen, as fast as your computer keeps up, then plays from where you
-started with the tracers already worked out. Results are saved per video, so
-rewatching that part needs no waiting. Setting a new net clears them.
 
 ### Using the PC from the Mac
 
@@ -233,7 +236,7 @@ python tools/synthetic.py synthetic.mp4   # makes a test video
 
 - [x] Extension overlay + helper app, live tracers on YouTube
 - [x] Touch detection, net crossing, rule-based touch colours, air time
-- [x] Pre-analyze mode for slower computers, saved per video
+- [x] ~~Pre-analyze mode~~ (removed in 0.12: it couldn't scan much faster than the video plays)
 - [x] Automatic net detection (net tapes and antennas; centre line for side views)
 - [x] Net crossings and blocks for end-line cameras (from the ball's size)
 - [x] Tune on real indoor fixed-camera matches (9 gyms: pro, club, high school,
@@ -242,9 +245,10 @@ python tools/synthetic.py synthetic.mp4   # makes a test video
       "is it one of these?" when the automatic net is wrong
 - [ ] Net finder for floor-level cameras and multi-court halls (ask-to-confirm for now)
 - [ ] Volleyball-trained ball model (TrackNetV3 or YOLO) on the RTX 3080
-- [ ] Ball speed after each touch (the size-based version was too inaccurate and is off; needs the court calibration below)
+- [x] Ball speed after each touch, from a 3D fit through the marked court
 - [x] Set height above the net, rally summary card, rallies-only playback,
       keyboard shortcuts, rally clips with tracers (ideas from Balltime/Hudl,
       SwingVision and Toptracer)
-- [ ] Court calibration (click 4 corners) for exact speeds and landing spots
+- [x] Court calibration (click 4 corners) for exact speeds
+- [ ] Landing spots on a court map (the 3D fit already knows them)
 - [ ] One-click installer; Chrome Web Store

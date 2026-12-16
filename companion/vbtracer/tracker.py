@@ -231,6 +231,47 @@ class Tracker:
         self.court_cam = cam
         self.court_size_logs: list[float] = []
 
+    def _court_physics(self, seg, fl, flight, t_end, events):
+        """With the court marked, the flight is known in metres, which says more
+        about the touch than the order of touches does:
+        - a set leaves a hand high and near the net and goes up well above it;
+        - an attack leaves a hand high near the net and goes down fast;
+        - a ball that came down onto the floor ended the point, whatever the
+          tracker saw after it (the bounce, a player catching it)."""
+        dur = t_end - flight
+        if dur <= 0.1:
+            return
+        ts = np.linspace(0.0, dur, max(3, int(dur * 60)))
+        path = court.simulate(fl.p0, fl.v0, ts)
+        x0, y0, z0 = fl.p0
+        vx, vy, vz = fl.v0
+        flat = math.hypot(vx, vz)
+        top = float(path[:, 1].max())
+        end_y = float(path[-1, 1])
+        end_vy = float((path[-1, 1] - path[-2, 1]) / (ts[-1] - ts[-2]))
+        if seg.end_reason == "touch" and end_y < 0.3 and end_vy < -2.0:
+            events.append({"type": "floor", "t": round(t_end, 3), "flight": flight})
+        if seg.label == "serve":
+            return
+        crossed = z0 * float(path[-1, 2]) < 0 and abs(float(path[-1, 2])) > 1.0
+        net_h = self.court_cam.net_height
+        off_block = seg.label == "block" or (self.prev_label == "attack" and abs(z0) < 1.0)
+        if y0 >= 1.4 and abs(z0) <= 4.5 and vy >= 3.0 and flat < 9.0 and top >= net_h + 0.8 and not crossed and not off_block:
+            label, count = "set", 2
+        elif y0 >= 2.0 and abs(z0) <= 4.5 and vy < 1.0 and fl.speed >= 12.0:
+            label, count = "attack", 3
+        elif seg.label == "set" and y0 < 0.9 and abs(z0) > 3.0:
+            label, count = ("receive" if self.prev_label == "serve" else "dig"), 1
+        else:
+            return
+        if label != seg.label:
+            for s in self.segments.values():
+                if s.flight_start_t == flight:
+                    self._relabel(s, label, events)
+            if self.prev_label is not None and flight == self.last_touch_t:
+                self.prev_label = label
+        self.side_count = count
+
     def _court_size_scale(self) -> float:
         """How much bigger the detector draws the ball than it really looks,
         learned from flights fitted through the marked court's camera (the
@@ -734,6 +775,8 @@ class Tracker:
             self.last_fit = None
             return
         self.last_fit = (flight, fl, t_end, seg.end_reason)
+        if fl.n >= 8 and fl.rms_px < 4.0:
+            self._court_physics(seg, fl, flight, t_end, events)
         if fl.size_bias is not None and fl.n_sized >= 12 and fl.rms_px < 3.0:
             self.court_size_logs.append(math.log(self._court_size_scale()) + fl.size_bias)
             self.court_size_logs = self.court_size_logs[-21:]

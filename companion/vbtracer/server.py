@@ -112,7 +112,7 @@ def main():
     p.add_argument("--detector", default="auto", choices=["auto", "yolo", "motion"])
     p.add_argument("--model", default=None, help="path to a YOLO model (.pt) trained on volleyballs")
     p.add_argument("--device", default=None, help="cuda, mps or cpu (default: best available)")
-    p.add_argument("--capture-width", type=int, default=640, help="width of frames the extension sends")
+    p.add_argument("--capture-width", type=int, default=960, help="width of frames the extension sends")
     p.add_argument("--simulate-slow", type=float, default=0, help=argparse.SUPPRESS)
     args = p.parse_args()
     global SLOW_MS

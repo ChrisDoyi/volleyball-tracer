@@ -44,7 +44,7 @@ class TrackerConfig:
     fit_window: int = 40
     fit_seconds: float = 0.6
     # Seconds without a detection before the track is dropped.
-    lost_after: float = 0.4
+    lost_after: float = 0.6
     # Gap (seconds) without the ball that starts a new rally.
     rally_gap: float = 2.0
     # Points a tentative track needs before it is accepted as the ball.
@@ -204,7 +204,14 @@ class Tracker:
         self.segments[seg.id] = seg
         self.current = seg
         events.append(
-            {"type": "segment_start", "seg": seg.id, "label": label, "t": t, "rally": self.rally}
+            {
+                "type": "segment_start",
+                "seg": seg.id,
+                "label": label,
+                "t": t,
+                "rally": self.rally,
+                "flight": round(flight_start_t, 4),
+            }
         )
         for p in first_points:
             self._add_point(seg, p, events)

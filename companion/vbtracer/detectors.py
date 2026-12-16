@@ -68,7 +68,7 @@ class MotionDetector:
 
 
 class YoloDetector:
-    def __init__(self, model_path: str = "yolo11n.pt", conf: float = 0.15, imgsz: int = 640, device=None):
+    def __init__(self, model_path: str = "yolo11n.pt", conf: float = 0.05, imgsz: int | None = None, device=None):
         from ultralytics import YOLO  # optional dependency
 
         self.model = YOLO(model_path)
@@ -85,7 +85,8 @@ class YoloDetector:
         h, w = frame_bgr.shape[:2]
         res = self.model.predict(
             frame_bgr,
-            imgsz=self.imgsz,
+            # Match the frame size so a small ball isn't shrunk further.
+            imgsz=self.imgsz or (max(h, w) + 31) // 32 * 32,
             conf=self.conf,
             classes=self.classes,
             device=self.device,

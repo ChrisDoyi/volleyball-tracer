@@ -126,31 +126,50 @@ END_RALLY = [
 ]
 END_START = (1.5, 2.9, 19.0)
 
+# A tripod at head height just behind the end line, tilted slightly up (like a
+# phone filming a club game): high balls leave the top of the picture. Rally
+# served from the near side, away from the camera.
+LOW_CAM = dict(pos=(0.0, 1.7, -2.5), focal=1.05, pitch=math.radians(-6.0))
+LOW_RALLY = [
+    ("serve", (1.2, 0.8, 15.0), 1.25),
+    ("receive", (0.2, 2.5, 10.2), 1.4),
+    ("set", (-3.3, 3.0, 10.0), 1.1),
+    ("attack", (-1.0, 0.8, 4.0), 0.42),
+    ("dig", (0.5, 2.4, 8.0), 1.3),
+    ("set", (3.1, 3.2, 8.3), 1.05),
+    ("attack", (1.5, 0.7, 15.5), 0.45),
+]
+LOW_START = (-1.5, 2.8, -1.0)
+DEFAULT_CAM = dict(pos=END_CAM, focal=END_FOCAL, pitch=END_PITCH)
 
-def project(X, Y, Z):
+
+def project(X, Y, Z, cam=None):
     """Court point -> (x, y) normalized picture coords, and depth from the camera."""
-    cx, cy, cz = END_CAM
+    cam = cam or DEFAULT_CAM
+    cx, cy, cz = cam["pos"]
+    f = cam["focal"]
     dx, dy, dz = X - cx, Y - cy, Z - cz
-    c, s = math.cos(END_PITCH), math.sin(END_PITCH)
+    c, s = math.cos(cam["pitch"]), math.sin(cam["pitch"])
     depth = dz * c - dy * s
     up = dz * s + dy * c
-    x = (END_FOCAL * dx / depth + ASPECT / 2) / ASPECT
-    y = 0.5 - END_FOCAL * up / depth
+    x = (f * dx / depth + ASPECT / 2) / ASPECT
+    y = 0.5 - f * up / depth
     return x, y, depth
 
 
-def end_net():
-    a = project(-ANTENNA_X_M, TAPE_Y_M, 9.0)
-    b = project(ANTENNA_X_M, TAPE_Y_M, 9.0)
+def end_net(cam=None):
+    a = project(-ANTENNA_X_M, TAPE_Y_M, 9.0, cam)
+    b = project(ANTENNA_X_M, TAPE_Y_M, 9.0, cam)
     return (a[0], a[1]), (b[0], b[1])
 
 
-def end_rally_track(start_t: float, fps: float):
+def end_rally_track(start_t: float, fps: float, cam=None, rally=None, start=None):
     """Returns (t, x, y, size) samples (size = ball diameter in frame heights) and touches."""
+    cam = cam or DEFAULT_CAM
     samples, touches = [], []
-    p0 = END_START
+    p0 = start or END_START
     t0 = start_t
-    for label, p1, dur in END_RALLY:
+    for label, p1, dur in rally or END_RALLY:
         touches.append((t0, label))
         n = int(round(dur * fps))
         dur = n / fps
@@ -160,18 +179,18 @@ def end_rally_track(start_t: float, fps: float):
             X = p0[0] + (p1[0] - p0[0]) * tt / dur
             Z = p0[2] + (p1[2] - p0[2]) * tt / dur
             Y = p0[1] + vy * tt - 0.5 * G_M * tt * tt
-            x, y, depth = project(X, Y, Z)
+            x, y, depth = project(X, Y, Z, cam)
             if 0 <= x <= 1 and 0 <= y <= 1:
-                samples.append((t0 + tt, x, y, END_FOCAL * BALL_M / depth))
+                samples.append((t0 + tt, x, y, cam["focal"] * BALL_M / depth))
         p0, t0 = p1, t0 + n / fps
     return samples, touches
 
 
-def end_schedule(n_rallies: int, fps: float, gap: float = 3.0, lead: float = 0.5):
+def end_schedule(n_rallies: int, fps: float, gap: float = 3.0, lead: float = 0.5, cam=None, rally=None, start=None):
     samples, touches = [], []
     t = lead
     for _ in range(n_rallies):
-        s, tc = end_rally_track(t, fps)
+        s, tc = end_rally_track(t, fps, cam, rally, start)
         samples += s
         touches += tc
         t = s[-1][0] + gap

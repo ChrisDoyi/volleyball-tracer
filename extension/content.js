@@ -209,7 +209,8 @@
           break;
         }
         case "segment_start":
-          store.segments.set(id, { label: ev.label, pts: [], end: null, flight: ev.flight ?? ev.seg });
+          // piece: a ball that left the picture and came back is fitted and drawn on its own.
+          store.segments.set(id, { label: ev.label, pts: [], end: null, flight: ev.flight ?? ev.seg, piece: ev.part });
           noteRally(store === live ? rallyLog : store.rallies, ev);
           break;
         case "point": {
@@ -703,7 +704,7 @@
     for (const [id, s] of c.store.segments) {
       const flat = [];
       for (const p of s.pts) flat.push(+p.t.toFixed(3), +p.x.toFixed(4), +p.y.toFixed(4));
-      segs.push([id, s.label, s.end, flat, s.flight]);
+      segs.push([id, s.label, s.end, flat, s.flight, s.piece ?? null]);
     }
     return { v: 1, start: c.start, end: c.end, segs, flights: c.store.flights };
   }
@@ -711,10 +712,10 @@
   function deserializeCache(d) {
     if (!d || d.v !== 1) return null;
     const store = newStore();
-    for (const [id, label, end, flat, flight] of d.segs) {
+    for (const [id, label, end, flat, flight, piece] of d.segs) {
       const pts = [];
       for (let i = 0; i + 2 < flat.length; i += 3) pts.push({ t: flat[i], x: flat[i + 1], y: flat[i + 2] });
-      store.segments.set(id, { label, end, pts, flight: flight ?? id });
+      store.segments.set(id, { label, end, pts, flight: flight ?? id, piece: piece ?? undefined });
     }
     store.flights = d.flights || [];
     // Rallies: flights that start with a serve, in time order.
@@ -876,11 +877,14 @@
     ctx.lineJoin = "round";
     ctx.lineWidth = lw;
 
-    // Points of each flight (a touch-to-touch path, possibly split at the net).
+    // Points of each flight (a touch-to-touch path, possibly split at the net,
+    // or in pieces if the ball left the picture and came back).
     const flightPts = new Map();
+    const pieceOf = (s) => (s.piece != null ? `${s.flight}/${s.piece}` : s.flight);
     for (const s of store.segments.values()) {
-      if (!flightPts.has(s.flight)) flightPts.set(s.flight, []);
-      flightPts.get(s.flight).push(s);
+      const k = pieceOf(s);
+      if (!flightPts.has(k)) flightPts.set(k, []);
+      flightPts.get(k).push(s);
     }
     const fits = new Map();
 
@@ -894,8 +898,9 @@
         if (store === live) store.segments.delete(id);
         continue;
       }
-      if (!fits.has(s.flight)) fits.set(s.flight, fitFlight(flightPts.get(s.flight), now));
-      const fit = fits.get(s.flight);
+      const k = pieceOf(s);
+      if (!fits.has(k)) fits.set(k, fitFlight(flightPts.get(k), now));
+      const fit = fits.get(k);
       const last = s.pts[s.pts.length - 1];
       // Open live segments run slightly ahead of the last detection to stay on the ball.
       const ahead = store === live && s.end == null ? 0.08 : 0;

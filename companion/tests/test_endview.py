@@ -19,12 +19,20 @@ from vbtracer.tracker import Candidate, Tracker, TrackerConfig  # noqa: E402
 EXPECTED = [r[0] for r in END_RALLY]
 
 
-def run_end(fps=60.0, sizes=True, size_noise=0.0, bias=1.0, noise=0.0015, seed=1, n_rallies=2, low=False):
+def run_end(fps=60.0, sizes=True, size_noise=0.0, bias=1.0, noise=0.0015, seed=1, n_rallies=2, low=False,
+            shift=0.0, extra=None):
+    """shift: move the picture up (camera tilted down), so high balls leave the top.
+    extra: function(fps) -> more (t, x, y, size) sightings (e.g. a ball carried around)."""
     rng = np.random.default_rng(seed)
     view = dict(cam=LOW_CAM, rally=LOW_RALLY, start=LOW_START) if low else {}
     samples, touches, total = end_schedule(n_rallies, fps, **view)
+    if extra:
+        samples = samples + extra(fps)
+    samples = [(t, x, y - shift, sz) for t, x, y, sz in samples if 0 <= y - shift <= 1]
     by_frame = {int(round(t * fps)): (x, y, s) for t, x, y, s in samples}
-    tr = Tracker(TrackerConfig(aspect=16 / 9, start_score=0.25), net=end_net(view.get("cam")))
+    (a, b) = end_net(view.get("cam"))
+    net = ((a[0], a[1] - shift), (b[0], b[1] - shift))
+    tr = Tracker(TrackerConfig(aspect=16 / 9, start_score=0.25), net=net)
     events = []
     for f in range(int(total * fps)):
         t = f / fps
@@ -98,3 +106,40 @@ def test_serve_away_from_a_low_camera_stays_one_flight():
 def test_box_size_bias_is_learned_from_gravity(bias):
     tr, _ = run_end(size_noise=0.1, bias=bias)
     assert tr._size_scale() == pytest.approx(bias, rel=0.05)
+
+
+@pytest.mark.parametrize("fps", [30.0, 60.0])
+def test_ball_leaving_the_top_comes_back_as_the_same_flight(fps):
+    # Tilt the camera so high sets and digs fly out of the top and come back.
+    _, events = run_end(fps=fps, size_noise=0.07, shift=0.28)
+    outs = [i for i, e in enumerate(events) if e["type"] == "segment_end" and e["reason"] == "out"]
+    assert len(outs) >= 5
+    # Coming back is not a touch...
+    assert touch_accuracy(events, fps) >= 0.85
+    # ...and it's drawn as a new piece of the same flight (no line across the gap).
+    for i in outs:
+        back = next(e for e in events[i:] if e["type"] == "segment_start")
+        assert back["part"] == round(back["t"], 4)
+        assert back["flight"] < back["t"] - 0.3
+
+
+def _carried(t0, dur):
+    """Between the points, someone walks the ball back past the camera (no gravity)."""
+    def make(fps):
+        out = []
+        for k in range(int(dur * fps)):
+            tt = k / fps
+            X, Y, Z = 3.0 - 1.4 * tt, 1.0, 6.0 - 1.0 * tt
+            x, y, depth = project(X, Y, Z)
+            out.append((t0 + tt, x, y, END_FOCAL * BALL_M / depth))
+        return out
+    return make
+
+
+# The first point ends about 10.5 s (shown as over about 12.4 s); the next serve is at 13.4 s.
+@pytest.mark.parametrize("t0,dur", [(11.0, 2.0), (12.6, 0.75)])
+def test_ball_carried_between_points_is_not_drawn(t0, dur):
+    _, events = run_end(size_noise=0.07, extra=_carried(t0, dur))
+    shown = [e for e in events if e["type"] in ("segment_start", "point") and t0 <= e["t"] < t0 + dur]
+    assert not shown
+    assert flight_labels(events) == EXPECTED * 2

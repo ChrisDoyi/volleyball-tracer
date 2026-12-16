@@ -122,6 +122,16 @@ The download is pinned to one version and checked by hash.
    after a crossing near the net is a block; a set that goes over is an attack
    (dump), a first touch that goes over is a free ball. Without a net line the
    usual order (serve, receive, set, attack, dig, ...) is assumed.
+5. **Gravity checks.** A ball in the air always falls with gravity, which
+   the tracker uses to tell play from everything else:
+   - a ball that flies out of the top of the picture and comes back down
+     continues the same flight (drawn as a new piece, with no line across
+     the gap and no extra touch);
+   - a ball that stops falling (rolling, held, carried) ends the point;
+   - a ball picked up again mid-point is only drawn once it falls like a
+     ball in the air, so a ball carried past the camera never shows;
+   - if the ball was hidden and comes back on its own path, that's not a
+     touch, even when the prediction across the gap was a bit off.
 
 ## Testing without the browser
 

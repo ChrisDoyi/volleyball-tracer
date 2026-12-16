@@ -90,15 +90,16 @@ Two parts talk over a websocket (`ws://127.0.0.1:8765`):
 ## Chris's setup
 
 - **Mac** (MacBook Air, Apple Silicon). Testing is Mac-first.
-  - There are several unpacked copies in `~/Downloads`: `volleyball-tracer`,
-    `volleyball-tracer 2` … `5`. **`~/Downloads/volleyball-tracer 4` is the
-    active one.** Its `companion/.venv` runs Python 3.15.
+  - The active copy is **`~/Downloads/volleyball-tracer`** (renamed from
+    "volleyball-tracer 4" on 2026-12-16). Its `companion/.venv` runs Python
+    3.15. The start script calls `.venv/bin/python` by path, so renaming the
+    folder doesn't break it.
   - Chrome's unpacked extension is very likely that folder's `extension/`;
     check chrome://extensions → Volleyball Tracer → the path under "Source".
   - Start or update it in Terminal:
 
     ```
-    cd ~/Downloads/"volleyball-tracer 4"/companion && bash start_helper_mac.sh
+    cd ~/Downloads/volleyball-tracer/companion && bash start_helper_mac.sh
     ```
 
     The script installs the newest `~/Downloads/volleyball-tracer-prototype*.zip`

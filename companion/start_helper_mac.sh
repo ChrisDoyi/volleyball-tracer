@@ -28,26 +28,26 @@ if [ $# -eq 0 ]; then
   set -- --model volleyball
 fi
 
-if [ ! -f .venv/.installed ]; then
+# Python inside the folder's own setup is called by its path, not through
+# "activate": that keeps working after the folder is renamed or moved.
+PY=".venv/bin/python"
+if [ ! -f .venv/.installed ] || ! "$PY" -c "import sys" 2>/dev/null; then
   echo "Setting up for the first time, this takes a few minutes..."
   rm -rf .venv
   python3 -m venv .venv || { echo "Could not set up Python. Install it from python.org and try again."; exit 1; }
-  source .venv/bin/activate
-  python -m pip install --upgrade pip
-  pip install -r requirements.txt || { echo "Install failed. Send a screenshot of this window."; exit 1; }
+  "$PY" -m pip install --upgrade pip
+  "$PY" -m pip install -r requirements.txt || { echo "Install failed. Send a screenshot of this window."; exit 1; }
   cp requirements.txt .venv/.requirements
   touch .venv/.installed
-else
-  source .venv/bin/activate
 fi
 if ! cmp -s requirements.txt .venv/.requirements; then
   echo "Installing new requirements..."
-  pip install -r requirements.txt || { echo "Install failed. Send a screenshot of this window."; exit 1; }
+  "$PY" -m pip install -r requirements.txt || { echo "Install failed. Send a screenshot of this window."; exit 1; }
   cp requirements.txt .venv/.requirements
 fi
-if [[ " $* " == *" --model "* ]] && ! python -c "import ultralytics" 2>/dev/null; then
+if [[ " $* " == *" --model "* ]] && ! "$PY" -c "import ultralytics" 2>/dev/null; then
   echo "Installing the AI add-on (one time, a few minutes, about 500 MB)..."
-  pip install ultralytics || { echo "Install failed. Send a screenshot of this window."; exit 1; }
+  "$PY" -m pip install ultralytics || { echo "Install failed. Send a screenshot of this window."; exit 1; }
 fi
 echo "Starting helper app. Keep this window open while watching."
-python -m vbtracer.server "$@"
+"$PY" -m vbtracer.server "$@"

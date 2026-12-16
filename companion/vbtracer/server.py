@@ -21,6 +21,7 @@ import numpy as np
 import websockets
 
 from . import court
+from .court_snap import snap_corners
 from .detectors import MotionDetector, make_detector
 from .netfind import detect_net, encode_signature, scene_signature
 from .tracker import Tracker, TrackerConfig
@@ -218,6 +219,14 @@ async def handler(ws, detector_factory, capture_width, detector_kind=None):
                 result["alts"] = [[[float(v) for v in p] for p in a] for a in result.get("alts", [])]
                 log.info("Net found (%s, confidence %.2f)", result["method"], result["confidence"])
             await ws.send(json.dumps({"type": "net_result", "req": msg.get("req"), "result": result, "sig": sig}))
+        elif typ == "court_snap":
+            try:
+                jpeg = base64.b64decode(msg["jpeg"].split(",", 1)[-1])
+                frame = cv2.imdecode(np.frombuffer(jpeg, np.uint8), cv2.IMREAD_COLOR)
+                corners = await asyncio.to_thread(snap_corners, frame, msg["corners"])
+            except (KeyError, TypeError, ValueError, cv2.error):
+                corners = None
+            await ws.send(json.dumps({"type": "court_snap_result", "req": msg.get("req"), "corners": corners}))
         elif typ == "net_hints":
             hints = msg.get("hints")
             session.net_hints = hints if isinstance(hints, list) else []

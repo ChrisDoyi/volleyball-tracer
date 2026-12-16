@@ -82,6 +82,7 @@
   let courtPick = null; // { pts, mouse, wasPlaying } while clicking the corners
   let courtCheck = null; // { pts, res } helper's answer, drawn for the viewer to confirm
   let courtReq = 0;
+  let courtSnapReq = 0;
   let courtBox = null;
   let showCourtUntil = 0;
   let courtLines = null; // the marked court drawn back from the helper's camera
@@ -199,6 +200,8 @@
       onNetResult(msg.result, msg.sig);
     } else if (msg.type === "net_sig") {
       onNetSig(msg);
+    } else if (msg.type === "court_snap_result") {
+      finishCourtSnap(msg.req, msg.corners);
     } else if (msg.type === "court_result") {
       onCourtResult(msg);
     } else if (msg.type === "hello") {
@@ -789,12 +792,33 @@
       return;
     }
     // Send on the click that ends the fourth press, so none of it reaches YouTube.
-    if (e.type === "click" && pts.length === 4 && !courtPick.sent) {
-      courtPick.sent = pts.map((p) => [...p]);
-      courtReq++;
-      sendConfig();
-      renderCourtBox();
+    if (e.type === "click" && pts.length === 4 && !courtPick.sent && !courtPick.snapReq) {
+      const req = ++courtSnapReq;
+      courtPick.snapReq = req;
+      const jpeg = grabJpeg(video.videoWidth);
+      if (connected && jpeg && send({ type: "court_snap", req, corners: pts, jpeg })) {
+        setTimeout(() => finishCourtSnap(req), 1200);
+        renderCourtBox();
+      } else {
+        finishCourtSnap(req);
+      }
     }
+  }
+
+  function finishCourtSnap(req, corners) {
+    if (!courtPick || courtPick.snapReq !== req) return;
+    courtPick.snapReq = null;
+    const clicks = courtPick.pts.map(p => [...p]);
+    courtPick.sent = clicks.map((p, i) => {
+      const next = corners?.[i];
+      if (!Array.isArray(next) || next.length !== 2 || next.some(v => !Number.isFinite(v) || v < 0 || v > 1)) return p;
+      const distance = Math.hypot((next[0] - p[0]) * video.videoWidth, (next[1] - p[1]) * video.videoHeight);
+      return distance > 0.05 && distance <= 12.000001 ? next : p;
+    });
+    courtPick.original = clicks;
+    courtReq++;
+    sendConfig();
+    renderCourtBox();
   }
 
   function onCourtKey(e) {
@@ -814,7 +838,7 @@
     // Arrow keys nudge the last corner by one video pixel (Shift: five).
     const d = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[k];
     const last = courtPick.pts[courtPick.pts.length - 1];
-    if (!d || !last || courtPick.sent) return;
+    if (!d || !last || courtPick.sent || courtPick.snapReq) return;
     e.stopPropagation();
     e.preventDefault();
     const step = e.shiftKey ? 5 : 1;
@@ -823,7 +847,7 @@
   }
 
   function undoCorner() {
-    if (!courtPick || courtPick.sent) return;
+    if (!courtPick || courtPick.sent || courtPick.snapReq) return;
     courtPick.pts.pop();
     renderCourtBox();
   }
@@ -832,6 +856,12 @@
     if (msg.req !== courtReq) return; // a court sent with an ordinary config
     if (msg.ok) courtLines = msg.lines ? { lines: msg.lines, net: msg.net_lines || [] } : null;
     if (!courtPick || !courtPick.sent) return;
+    if (!msg.ok && courtPick.original && courtPick.sent.some((p, i) => p !== courtPick.original[i])) {
+      courtPick.sent = courtPick.original;
+      courtReq++;
+      sendConfig();
+      return;
+    }
     if (!msg.ok) {
       courtPick.pts = [];
       courtPick.sent = null;
@@ -839,7 +869,7 @@
       renderCourtBox();
       return;
     }
-    courtCheck = { pts: courtPick.sent, res: msg, wasPlaying: courtPick.wasPlaying };
+    courtCheck = { pts: courtPick.sent, original: courtPick.original, res: msg, wasPlaying: courtPick.wasPlaying };
     courtPick = null;
     for (const t of PICK_EVENTS) window.removeEventListener(t, onCourtEvent, true);
     window.removeEventListener("pointermove", onCourtMove, true);
@@ -955,11 +985,26 @@
         el("div", null, "All of them, including the near half and the 3 m lines. If some are off, a corner was missed: redo it."),
         el("div", "dim", `Camera ${r.height_m} m up, ${r.behind_net_m} m behind the net · net ${r.net_height === 2.24 ? "2.24 m (women)" : "2.43 m (men)"}`)
       );
-      buttons.append(btn("Yes, use it", confirmCourt), btn("Redo", startCourtPick), btn("Cancel", () => stopCourtPick()));
+      if (courtCheck.original && courtCheck.pts.some((p, i) => p !== courtCheck.original[i])) {
+        textCol.appendChild(el("div", "dim", "Hollow circles mark your clicks. The filled dots show the adjusted corners."));
+      }
+      buttons.append(btn("Yes, use it", confirmCourt));
+      if (courtCheck.original && courtCheck.pts.some((p, i) => p !== courtCheck.original[i])) {
+        buttons.append(btn("Use original clicks", () => {
+          const { original, wasPlaying } = courtCheck;
+          courtCheck = null;
+          courtPick = { pts: original, sent: original, original, wasPlaying };
+          courtReq++;
+          sendConfig();
+          renderCourtBox();
+        }));
+      }
+      buttons.append(btn("Redo", startCourtPick), btn("Cancel", () => stopCourtPick()));
     } else if (courtPick) {
       const n = courtPick.pts.length;
       courtBox.appendChild(courtMap(n < 4 ? n : -1, n));
-      if (courtPick.sent) textCol.append(el("div", "big", "Working out the camera…"));
+      if (courtPick.snapReq) textCol.append(el("div", "big", "Checking for painted lines…"));
+      else if (courtPick.sent) textCol.append(el("div", "big", "Working out the camera…"));
       else {
         textCol.append(
           el("div", "big", `Click corner ${n + 1} of 4`),
@@ -968,7 +1013,7 @@
         );
         if (courtPick.error) textCol.appendChild(el("div", "err", courtPick.error));
       }
-      if (n && !courtPick.sent) buttons.append(btn("Undo", undoCorner));
+      if (n && !courtPick.sent && !courtPick.snapReq) buttons.append(btn("Undo", undoCorner));
       if (court && !n) buttons.append(btn("Clear court", forgetCourt, "Stop showing ball speeds for this video"));
       buttons.append(btn("Cancel", () => stopCourtPick()));
     }
@@ -976,6 +1021,29 @@
   }
 
   // Corners clicked so far, the outline between them and a magnifier.
+  function drawCornerMoves(W, H, dpr) {
+    if (!courtCheck.original) return;
+    ctx.save();
+    ctx.strokeStyle = "#fff";
+    ctx.fillStyle = "#ffe06a";
+    ctx.lineWidth = 1.5 * dpr;
+    courtCheck.pts.forEach((p, i) => {
+      const click = courtCheck.original[i];
+      if (p === click) return;
+      ctx.beginPath();
+      ctx.arc(click[0] * W, click[1] * H, 4 * dpr, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.moveTo(click[0] * W, click[1] * H);
+      ctx.lineTo(p[0] * W, p[1] * H);
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.arc(p[0] * W, p[1] * H, 3 * dpr, 0, Math.PI * 2);
+      ctx.fill();
+    });
+    ctx.restore();
+  }
+
   function drawCourtPick(W, H, dpr) {
     const pts = courtPick.pts;
     ctx.lineWidth = 2 * dpr;
@@ -1593,8 +1661,10 @@
     }
 
     if (choosing) drawAlts(W, H, dpr);
-    if (courtCheck) drawCourtLines({ lines: courtCheck.res.lines || [], net: courtCheck.res.net_lines || [] }, W, H, dpr);
-    else if (courtLines && court && performance.now() < showCourtUntil) drawCourtLines(courtLines, W, H, dpr);
+    if (courtCheck) {
+      drawCourtLines({ lines: courtCheck.res.lines || [], net: courtCheck.res.net_lines || [] }, W, H, dpr);
+      drawCornerMoves(W, H, dpr);
+    } else if (courtLines && court && performance.now() < showCourtUntil) drawCourtLines(courtLines, W, H, dpr);
     if (courtPick) drawCourtPick(W, H, dpr);
     const showNet = !choosing && (picking || performance.now() < showNetUntil);
     if (showNet && (net || (picking && picking.length))) {

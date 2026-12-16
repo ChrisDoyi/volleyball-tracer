@@ -85,8 +85,9 @@ try {
       await page.$eval("video", v => { v.currentTime = 9; });
     }
     await page.waitForFunction(() => document.querySelector("video").currentTime >= 10.7);
-    await wait("Near ? · Far ?");
-    console.log(`After ${mode}: Near ? · Far ?`);
+    // Skipped by hand: the score carries on but is flagged as possibly missing a point.
+    await page.waitForFunction(() => /^Near \d+ · Far \d+ \?$/.test(document.querySelector(".vbt-score-value")?.textContent || ""), { timeout: 35000 });
+    console.log(`After ${mode}:`, await page.$eval(".vbt-score-value", e => e.textContent));
   }
 } catch (error) {
   console.error(await page.evaluate(() => ({

@@ -3,6 +3,11 @@
   pointer-events: none;
   z-index: 30;
 }
+.vbt-court-layer {
+  position: absolute;
+  pointer-events: none;
+  z-index: 1990;
+}
 .vbt-canvas.vbt-picking {
   pointer-events: auto;
   cursor: crosshair;
@@ -351,3 +356,4 @@
 .vbt-score-controls { pointer-events: auto; display: flex; flex-wrap: wrap; gap: 3px; margin-bottom: 3px; }
 .vbt-score-controls .vbt-btn { padding: 2px 4px; font-size: 10px; }
 .vbt-score-controls input { width: 48px; font-size: 11px; }
+.vbt-score-why { font-size: 10.5px; opacity: 0.75; margin-bottom: 3px; max-width: 260px; }

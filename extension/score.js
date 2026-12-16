@@ -1,39 +1,62 @@
 // Replay score changes in video time so seeking does not award a point twice.
 const VBT_SCORE = (() => {
+  // The numbers always show. Anything that might have cost or added a point
+  // the tracker didn't see (a serve whose side was unclear, a possible merged
+  // point, video that wasn't tracked) adds a "?" after them until the viewer
+  // fixes the score with +/−, Set score, or confirms it as it is.
   function at(time, observations, changes) {
     const score = { near: 0, far: 0, unsure: false, pending: false, confidence: "", reason: "" };
     let previousServe = false;
-    const events = [...observations, ...changes].filter(e => e.t <= time + 1e-6)
+    const events = [...observations, ...changes].filter(e => e.t <= time + 1e-6 && e.type !== "serve_side")
       .sort((a, b) => a.t - b.t);
+    // The first touch after a serve names the server too (see the tracker).
+    const checks = observations.filter(e => e.type === "serve_side" && e.t <= time + 1e-6);
+    const checkFor = (t) => checks.find(c => Math.abs(c.t - t) < 0.05);
+    const doubt = (why) => {
+      score.unsure = true;
+      score.reason ||= why;
+    };
+    const clear = () => {
+      score.unsure = false;
+      score.reason = "";
+    };
     for (const e of events) {
       if (e.type === "serve_start") {
         score.confidence = e.confidence || "";
+        const check = checkFor(e.t);
         if (previousServe) {
-          if (e.side === "near" || e.side === "far") score[e.side]++;
-        }
-        if (!e.side) {
-          score.unsure = true;
-          score.reason ||= e.confidence || "unclear serve side";
+          if (check && check.confidence === "serve and receive disagree") {
+            doubt("The serve and the receive disagree on who served, so the last point wasn't counted");
+          } else if (e.side === "near" || e.side === "far") {
+            score[e.side]++;
+          } else if (check && check.side) {
+            score[check.side]++;
+            doubt("Who served was worked out from the receive, so the last point is a best guess");
+          } else {
+            doubt("Couldn't tell which side served, so the last point wasn't counted");
+          }
         }
         previousServe = true;
         score.pending = false;
       } else if (e.type === "rally_end" && previousServe) {
         score.pending = true;
       } else if (e.type === "score_gap" || e.type === "rally_resume") {
-        score.unsure = true;
-        score.reason ||= e.why || "rally boundary unclear";
+        doubt(e.why === "untracked video" ? "Part of the video wasn't tracked, so a point may be missing"
+          : "The ball was lost for a moment, so two points may have run together");
       } else if (e.type === "set") {
         previousServe = previousServe && !score.pending;
         score.near = e.near;
         score.far = e.far;
-        score.unsure = false;
         score.pending = false;
-        score.reason = "";
+        clear();
         score.confidence = "set by viewer";
       } else if (e.type === "swap") {
         [score.near, score.far] = [score.far, score.near];
       } else if (e.type === "adjust") {
         score[e.side] = Math.max(0, score[e.side] + e.delta);
+        clear();
+      } else if (e.type === "ok") {
+        clear();
       }
     }
     return score;
@@ -50,8 +73,8 @@ const VBT_SCORE = (() => {
   }
 
   function display(score) {
-    const unknown = score.unsure || score.pending;
-    return `Near ${unknown ? "?" : score.near} · Far ${unknown ? "?" : score.far}`;
+    if (score.unknown) return "Near ? · Far ?";
+    return `Near ${score.near} · Far ${score.far}${score.unsure ? " ?" : ""}`;
   }
 
   function scoutResult(rewind, time, events) {

@@ -229,7 +229,10 @@
       const request = seqTarget.get(msg.seq);
       const store = request?.store || live;
       if (store === live && request?.scout && request.scout === ff && ff.scoreScout) {
-        if (msg.t - ff.scoreScout.last > 1.5) ff.scoreScout = null;
+        // Frames further apart than this can let a short rally slip past the
+        // scout (scout_skips.py: 3 of 111 rallies at 0.4 s, 7 at 0.8 s), so
+        // only a closely sampled skip may keep the score.
+        if (msg.t - ff.scoreScout.last > 0.6) ff.scoreScout = null;
         else ff.scoreScout.last = msg.t;
       }
       if (request && !request.scout && store === live && !ff && !recording) {

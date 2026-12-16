@@ -1,5 +1,6 @@
 numpy>=1.26
 opencv-python>=4.9
 websockets>=12
+certifi
 # Optional, for model-based ball detection (recommended on the RTX 3080 PC):
 # ultralytics>=8.3

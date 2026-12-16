@@ -119,7 +119,17 @@ def fetch_volleyball_model() -> str:
         os.makedirs(os.path.dirname(path), exist_ok=True)
         print("Downloading the volleyball model (6 MB)...")
         tmp = path + ".part"
-        urllib.request.urlretrieve(VOLLEYBALL_MODEL_URL, tmp)
+        import shutil
+        import ssl
+
+        try:  # python.org builds on macOS ship without system certificates
+            import certifi
+
+            ctx = ssl.create_default_context(cafile=certifi.where())
+        except ImportError:
+            ctx = ssl.create_default_context()
+        with urllib.request.urlopen(VOLLEYBALL_MODEL_URL, context=ctx, timeout=60) as r, open(tmp, "wb") as f:
+            shutil.copyfileobj(r, f)
         os.replace(tmp, path)
     digest = hashlib.sha256(open(path, "rb").read()).hexdigest()
     if digest != VOLLEYBALL_MODEL_SHA256:

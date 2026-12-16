@@ -42,6 +42,7 @@
   const FF_RATE = 2; // "Rallies only": playback speed between points (live tracking)
   let ff = null; // { prevRate, endT } while fast-forwarding between points
   let ownSeek = false; // the next seek is ours (skipping dead time), not the viewer's
+  let lastLiveFlight = null; // start of the latest flight the live tracker sent
   let waitForServe = false; // after skipping to just before a serve, the helper waits for it
   let recording = null; // a rally clip being saved
   let cardEl = null; // end-of-rally summary card
@@ -278,6 +279,7 @@
           if (s) s.end = ev.t;
           if (ev.reason === "touch" && ev.air_time != null) {
             const kmh = s ? plausibleKmh(ev.label, store.speeds.get(s.flight)) : undefined;
+            noteSpeed(ev.label, kmh);
             const peak = s ? store.heights.get(s.flight) : undefined;
             if (s) s.touch = { label: ev.label, air: ev.air_time, t: ev.t, kmh, peak };
             store.flights.push({ label: ev.label, air: ev.air_time, t: ev.t, flight: s ? s.flight : undefined, kmh, peak });
@@ -482,6 +484,7 @@
     if (analyzing) return;
     if (ownSeek) ownSeek = false;
     else if (ff && !recording) stopFastForward(); // the viewer took over
+    lastLiveFlight = null;
     lastDrawT = null;
     live = newStore();
     lastCaptureMode = null; // the next live frame resets the tracker
@@ -491,6 +494,7 @@
   function onNewMedia() {
     if (analyzing) return;
     live = newStore();
+    speedsSeen = {};
     rallyLog = [];
     statsLog = {};
     touchLog = [];
@@ -1017,6 +1021,7 @@
     if (!video || !canvas) return;
     checkReplay();
     checkRecording();
+    checkFastForward();
     if (settings.skipDead && !analyzing && !recording && !replay && !video.paused && inCache(video.currentTime)) skipCachedDeadTime();
     const r = contentRect();
     const dpr = window.devicePixelRatio || 1;
@@ -1356,13 +1361,32 @@
 
   // ------------------------------------------- rallies only (skip dead time)
   // Speeds the camera geometry got wrong (a dig at 130 km/h): leave them out.
+  // ...and readings far above this video's usual for that touch (the ball's
+  // size in the picture jumped about): a 120 km/h serve among 60s.
   const MAX_KMH = { set: 60, receive: 90, dig: 100, free: 90, serve: 140, attack: 140, block: 140 };
+  let speedsSeen = {}; // touch type -> speeds kept so far in this video
   function plausibleKmh(label, kmh) {
-    return kmh != null && kmh <= (MAX_KMH[label] || 140) ? kmh : undefined;
+    if (kmh == null || kmh > (MAX_KMH[label] || 140)) return undefined;
+    const seen = speedsSeen[label];
+    if (seen && seen.length >= 5) {
+      const sorted = [...seen].sort((a, b) => a - b);
+      if (kmh > 1.75 * sorted[sorted.length >> 1]) return undefined;
+    }
+    return kmh;
+  }
+  function noteSpeed(label, kmh) {
+    if (kmh == null) return;
+    (speedsSeen[label] || (speedsSeen[label] = [])).push(kmh);
   }
 
   function onLiveRallyEnd(r, t, list) {
     if (r) setTimeout(() => showRallyCard(r, list, t, touchLog), 0);
+    if (ff && ff.needEnd) {
+      // ] pressed mid-rally: this rally is over, now look for the next serve.
+      ff.needEnd = false;
+      ff.endT = t;
+      return;
+    }
     if (!settings.skipDead || !video || video.paused || analyzing || recording || replay || ff) return;
     if (inCache(video.currentTime)) return;
     ff = { prevRate: video.playbackRate || 1, endT: t };
@@ -1371,7 +1395,8 @@
   }
 
   function onLiveFlight(ev) {
-    if (!ff || !video) return;
+    lastLiveFlight = ev.flight ?? ev.t;
+    if (!ff || !video || ff.needEnd) return;
     const start = ev.flight ?? ev.t;
     if (start < ff.endT + 0.3) return;
     // Next rally found: back up to just before it and play it at normal speed.
@@ -1385,6 +1410,31 @@
       video.currentTime = target;
     }
     flashStatus("Next rally", 1500);
+  }
+
+  // ] with no later rally known yet (live): play at double speed until the
+  // current rally ends and the next serve is seen, then back up to it.
+  function fastForwardToNextRally() {
+    const now = video.currentTime;
+    const open = [...rallyLog].reverse().find((r) => r.t <= now + 0.1);
+    const midRally = !!open && !open.closed && lastLiveFlight != null && now - lastLiveFlight < 4;
+    if (!ff) ff = { prevRate: video.playbackRate || 1 };
+    ff.endT = midRally ? null : now;
+    ff.needEnd = midRally;
+    video.playbackRate = FF_RATE;
+    if (video.paused) video.play().catch(() => {});
+    flashStatus(`Fast-forwarding ×${FF_RATE} to the next serve…`, 3000);
+  }
+
+  // While fast-forwarding mid-rally: if no flights come for a while, the rally
+  // is over even without a clear end (ball lost out of the picture).
+  function checkFastForward() {
+    if (!ff || !ff.needEnd || !video) return;
+    const now = video.currentTime;
+    if (lastLiveFlight == null || now - lastLiveFlight > 4) {
+      ff.needEnd = false;
+      ff.endT = now;
+    }
   }
 
   function stopFastForward() {
@@ -1433,7 +1483,13 @@
     if (k === "]") {
       const next = list.find((r) => r.t > now + 1.6);
       if (next) seekTo(next.t - 1.5);
-      else flashStatus(inCache(now) ? "That was the last rally" : "No later rally yet: press G to fast-forward to it", 2500);
+      else if (inCache(now) && (!video.duration || cache.end >= video.duration - 1)) flashStatus("That was the last rally", 2500);
+      else if (inCache(now)) {
+        // Past the last scanned rally: carry on live from the end of the scan.
+        ownSeek = true;
+        video.currentTime = cache.end + 0.1;
+        fastForwardToNextRally();
+      } else fastForwardToNextRally();
     } else if (k === "[") {
       const prev = list.filter((r) => r.t < now - 2.5);
       if (prev.length) seekTo(prev[prev.length - 1].t - 1.5);

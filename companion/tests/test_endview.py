@@ -143,3 +143,36 @@ def test_ball_carried_between_points_is_not_drawn(t0, dur):
     shown = [e for e in events if e["type"] in ("segment_start", "point") and t0 <= e["t"] < t0 + dur]
     assert not shown
     assert flight_labels(events) == EXPECTED * 2
+
+
+def _bounces(fps):
+    """After the first point the ball bounces on the near court, then rolls."""
+    out = []
+    t, X, Z, h, vy = 10.55, -1.5, 5.0, 0.0, 4.0
+    vx, vz = 0.5, -1.2
+    dt = 1.0 / fps
+    while t < 12.3:
+        if vy < 0.6 and h <= 0:
+            vy, h = 0.0, 0.0  # rolling
+            vx *= 0.995
+            vz *= 0.995
+        else:
+            vy -= 9.81 * dt
+            h += vy * dt
+            if h < 0:
+                h, vy = 0.0, -0.7 * vy
+        X += vx * dt
+        Z += vz * dt
+        x, y, depth = project(X, BALL_M / 2 + h, Z)
+        out.append((t, x, y, END_FOCAL * BALL_M / depth))
+        t += dt
+    return out
+
+
+@pytest.mark.parametrize("fps", [30.0, 60.0])
+def test_ball_bouncing_on_the_floor_ends_the_point(fps):
+    _, events = run_end(fps=fps, size_noise=0.07, extra=_bounces)
+    ends = [e["t"] for e in events if e["type"] == "rally_end"]
+    assert ends and ends[0] < 12.0  # without waiting for the ball to disappear
+    # The bounces aren't touches: whatever was drawn of them is taken back.
+    assert flight_labels(events) == EXPECTED * 2

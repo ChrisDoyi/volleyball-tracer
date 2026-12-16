@@ -132,6 +132,12 @@ The download is pinned to one version and checked by hash.
      ball in the air, so a ball carried past the camera never shows;
    - if the ball was hidden and comes back on its own path, that's not a
      touch, even when the prediction across the gap was a bit off.
+6. **Point over.** Camera behind the end line: when the ball stays low in
+   the picture (below the net tape) for a second without rising much
+   (bouncing on the floor, rolling, being dribbled by the server), the point
+   is over and those bounces are taken back off the screen and the stats.
+   Spots where the detector keeps "seeing" a ball (a logo, a light, a spare
+   ball) are learned over a few seconds and ignored.
 
 ## Testing without the browser
 

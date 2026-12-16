@@ -41,7 +41,10 @@ def flight_labels(events):
     """Labels of flights in order (net-split continuations collapsed)."""
     out = []
     starts = {}
+    dropped = {ev["seg"] for ev in events if ev["type"] == "drop"}  # taken back (floor bounces)
     for ev in events:
+        if ev.get("seg") in dropped:
+            continue
         if ev["type"] == "segment_start":
             starts[ev["seg"]] = ev["label"]
         if ev["type"] == "segment_end" and ev["reason"] in ("touch", "lost"):

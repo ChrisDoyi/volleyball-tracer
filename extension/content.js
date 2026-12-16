@@ -210,7 +210,14 @@
         }
         case "segment_start":
           // piece: a ball that left the picture and came back is fitted and drawn on its own.
-          store.segments.set(id, { label: ev.label, pts: [], end: null, flight: ev.flight ?? ev.seg, piece: ev.part });
+          store.segments.set(id, {
+            label: ev.label,
+            pts: [],
+            end: null,
+            start: ev.t,
+            flight: ev.flight ?? ev.seg,
+            piece: ev.part,
+          });
           noteRally(store === live ? rallyLog : store.rallies, ev);
           break;
         case "point": {
@@ -222,6 +229,7 @@
           const s = store.segments.get(id);
           if (s) s.end = ev.t;
           if (ev.reason === "touch" && ev.air_time != null) {
+            if (s) s.touch = { label: ev.label, air: ev.air_time, t: ev.t };
             store.flights.push({ label: ev.label, air: ev.air_time, t: ev.t });
             if (store === live) {
               const k = statsLog[ev.label] || (statsLog[ev.label] = { n: 0, sum: 0, seen: new Set() });
@@ -237,6 +245,30 @@
               renderSide(true);
             }
           }
+          break;
+        }
+        case "drop": {
+          // The ball was bouncing on the floor (point over): this wasn't a flight.
+          const s = store.segments.get(id);
+          if (!s) break;
+          store.segments.delete(id);
+          if (s.start != null && Math.abs(s.start - s.flight) < 0.002) {
+            const list = store === live ? rallyLog : store.rallies;
+            const r = [...list].reverse().find((x) => x.t <= s.start);
+            if (r && r.touches > 1) r.touches--;
+          }
+          if (s.touch) {
+            const k = store.flights.findIndex((f) => f.t === s.touch.t && f.label === s.touch.label);
+            if (k >= 0) store.flights.splice(k, 1);
+            const st = store === live ? statsLog[s.touch.label] : null;
+            const key = s.touch.t.toFixed(1);
+            if (st && st.seen.has(key)) {
+              st.seen.delete(key);
+              st.n--;
+              st.sum -= s.touch.air;
+            }
+          }
+          if (store === live) renderSide(true);
           break;
         }
         case "trim": {
@@ -1152,7 +1184,9 @@
       }
       return Object.values(by);
     }
-    return Object.entries(statsLog).map(([label, k]) => ({ label, n: k.n, sum: k.sum }));
+    return Object.entries(statsLog)
+      .filter(([, k]) => k.n > 0)
+      .map(([label, k]) => ({ label, n: k.n, sum: k.sum }));
   }
 
   // ------------------------------------------------------------------- boot

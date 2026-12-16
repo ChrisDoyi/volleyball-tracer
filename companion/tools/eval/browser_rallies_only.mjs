@@ -3,7 +3,7 @@ import puppeteer from 'puppeteer-core';
 import fs from 'fs';
 const ext = process.env.VB_EXT; // copy of extension/ with http://localhost:8000/* added to content_scripts matches
 const truth = JSON.parse(fs.readFileSync(process.env.VB_TRUTH || 'truth2.json'));
-setTimeout(() => { console.log('hard timeout'); process.exit(1); }, 170000);
+const timeout = setTimeout(() => { console.log('hard timeout'); process.exit(1); }, 170000);
 const browser = await puppeteer.launch({
   pipe: true,
   executablePath: process.env.VB_CHROME || '/usr/bin/google-chrome', headless: 'new',
@@ -33,7 +33,7 @@ let last = '';
 let skipped = false, resumed = false;
 while (Date.now() - t0 < 36000) {
   const s = await page.evaluate(() => { const v = document.querySelector('video'); return { t: v.currentTime, rate: v.playbackRate, ended: v.ended, pill: document.querySelector('.vbt-pill')?.textContent }; });
-  if (s.rate > 1) skipped = true;
+  if (s.rate === 8) skipped = true;
   if (skipped && s.rate === 1 && !s.ended) resumed = true;
   const line = `rate ${s.rate} ${s.pill}`;
   if (line !== last) { console.log(`wall ${((Date.now() - t0) / 1000).toFixed(1)} video ${s.t.toFixed(1)} ${line}`); last = line; }
@@ -47,6 +47,7 @@ await page.keyboard.press('h'); await sleep(200);
 const display = await page.evaluate(() => document.querySelector('.vbt-side').style.display);
 console.log('side display after H:', display);
 await browser.close();
+clearTimeout(timeout);
 // A broken draw loop can leave the buttons working while live skipping stalls.
 assert.ok(skipped, 'Expected fast-forward between points');
 assert.ok(resumed, 'Expected normal playback after fast-forward');

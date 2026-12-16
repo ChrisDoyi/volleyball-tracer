@@ -19,6 +19,7 @@ import numpy as np
 import websockets
 
 from .detectors import make_detector
+from .netfind import detect_net
 from .tracker import Tracker, TrackerConfig
 
 log = logging.getLogger("vbtracer")
@@ -83,6 +84,14 @@ async def handler(ws, detector_factory, capture_width):
             session.frames += 1
             if session.frames % 300 == 0:
                 log.info("Processed %d frames (last %.1f ms)", session.frames, ms)
+        elif typ == "detect_net":
+            jpeg = base64.b64decode(msg["jpeg"].split(",", 1)[-1])
+            frame = cv2.imdecode(np.frombuffer(jpeg, np.uint8), cv2.IMREAD_COLOR)
+            result = await asyncio.to_thread(detect_net, frame) if frame is not None else None
+            if result:
+                result["net"] = [[float(v) for v in p] for p in result["net"]]
+                log.info("Net found (%s, confidence %.2f)", result["method"], result["confidence"])
+            await ws.send(json.dumps({"type": "net_result", "req": msg.get("req"), "result": result}))
         elif typ == "reset":
             session.reset()
         elif typ == "config":

@@ -39,6 +39,8 @@
 
   let net = null; // [[x1,y1],[x2,y2]] normalized
   let picking = null;
+  let netAuto = false; // was the net found automatically (vs clicked)?
+  let netDetect = { tries: 0, results: [], busy: false, gaveUp: false, nextAt: 0 };
   let showNetUntil = 0;
 
   const grab = document.createElement("canvas");
@@ -106,6 +108,7 @@
       const was = connected;
       connected = msg.state === "connected";
       inflight = 0;
+      netDetect.busy = false;
       if (connected && !was) {
         sendConfig();
         send({ type: "reset" });
@@ -116,6 +119,8 @@
         setTimeout(reconnect, 3000);
       }
       setStatus();
+    } else if (msg.type === "net_result") {
+      onNetResult(msg.result);
     } else if (msg.type === "hello") {
       captureWidth = msg.capture_width || 640;
     } else if (msg.type === "result") {
@@ -240,7 +245,14 @@
       e.stopPropagation();
       startAnalysis(lenSel.value);
     });
-    hud.append(statusEl, netBtn, lenSel, preBtn);
+    const autoBtn = el("button", "vbt-btn", "Auto net");
+    autoBtn.title = "Find the net automatically";
+    autoBtn.addEventListener("click", (e) => {
+      e.stopPropagation();
+      netDetect = { tries: 0, results: [], busy: false, gaveUp: false, nextAt: 0, forced: true };
+      flashStatus("Looking for the net…", 4000);
+    });
+    hud.append(statusEl, netBtn, autoBtn, lenSel, preBtn);
     container.appendChild(hud);
 
     side = el("div", "vbt-side");
@@ -293,7 +305,10 @@
     cache = null;
     chrome.storage.local.get(["net:" + key, "cache:" + key], (o) => {
       if (key !== videoKey()) return;
-      net = o["net:" + key] || null;
+      const saved = o["net:" + key];
+      net = saved ? (Array.isArray(saved) ? saved : saved.p) : null;
+      netAuto = !!(saved && saved.auto);
+      netDetect = { tries: 0, results: [], busy: false, gaveUp: false, nextAt: 0 };
       const c = o["cache:" + key];
       if (c) cache = deserializeCache(c);
       sendConfig();
@@ -348,7 +363,8 @@
     if (e.type !== "click" || picking.length < 2) return;
     net = picking;
     stopPicking();
-    chrome.storage.local.set({ ["net:" + videoKey()]: net });
+    netAuto = false;
+    chrome.storage.local.set({ ["net:" + videoKey()]: { p: net, auto: false } });
     // A new net changes the labels, so saved analysis is out of date.
     if (cache) {
       cache = null;
@@ -359,6 +375,74 @@
     send({ type: "reset" });
     lastCaptureMode = null;
     flashStatus("Net set ✓");
+  }
+
+  // ------------------------------------------------------- auto net finder
+  // When a video has no net yet, ask the helper app to find it in a few
+  // frames about a second apart (players block parts of it in any one frame)
+  // and use it if at least two agree.
+  function maybeDetectNet() {
+    const d = netDetect;
+    if (!video || !connected || protectedVideo || video.paused || d.busy || d.gaveUp) return;
+    if (net && !d.forced) return;
+    const now = performance.now();
+    if (now < d.nextAt) return;
+    const data = grabJpeg(1280);
+    if (!data) return;
+    d.busy = true;
+    d.tries++;
+    d.nextAt = now + 1000;
+    send({ type: "detect_net", req: d.tries, jpeg: data });
+  }
+
+  function onNetResult(result) {
+    const d = netDetect;
+    d.busy = false;
+    if (result && result.net) d.results.push(result);
+    const agreed = agreeingNets(d.results);
+    if (agreed) {
+      net = agreed;
+      netAuto = true;
+      d.forced = false;
+      d.gaveUp = true; // done for this video
+      chrome.storage.local.set({ ["net:" + videoKey()]: { p: net, auto: true } });
+      if (cache) {
+        cache = null;
+        chrome.storage.local.remove("cache:" + videoKey());
+      }
+      showNetUntil = performance.now() + 4000;
+      sendConfig();
+      send({ type: "reset" });
+      lastCaptureMode = null;
+      flashStatus("Net found automatically ✓  (Set net to change it)", 4000);
+      return;
+    }
+    if (d.tries >= 6) {
+      d.gaveUp = true;
+      if (d.forced) flashStatus("Couldn't find the net. Click Set net to mark it.", 6000);
+      d.forced = false;
+    }
+  }
+
+  function agreeingNets(results) {
+    // Two results agree if both ends are within 3% of the frame of each other.
+    const close = (a, b) =>
+      Math.abs(a[0][1] - b[0][1]) < 0.03 && Math.abs(a[1][1] - b[1][1]) < 0.03 &&
+      Math.abs(Math.atan2(a[1][1] - a[0][1], a[1][0] - a[0][0]) - Math.atan2(b[1][1] - b[0][1], b[1][0] - b[0][0])) < 0.08;
+    for (let i = 0; i < results.length; i++) {
+      const group = results.filter((r) => close(r.net, results[i].net));
+      if (group.length >= 2) {
+        // Average the group; take the widest ends seen.
+        const avgY = (k) => group.reduce((s, r) => s + r.net[k][1], 0) / group.length;
+        const left = Math.min(...group.map((r) => r.net[0][0]));
+        const right = Math.max(...group.map((r) => r.net[1][0]));
+        const n0 = group[0].net;
+        const slope = (n0[1][1] - n0[0][1]) / (n0[1][0] - n0[0][0] || 1e-6);
+        const y0 = avgY(0), x0 = group.reduce((s, r) => s + r.net[0][0], 0) / group.length;
+        return [[left, y0 + slope * (left - x0)], [right, y0 + slope * (right - x0)]];
+      }
+    }
+    return null;
   }
 
   // ---------------------------------------------------------- frame capture
@@ -380,11 +464,11 @@
     }
   }
 
-  function grabJpeg() {
+  function grabJpeg(width = captureWidth) {
     const vw = video.videoWidth;
     const vh = video.videoHeight;
     if (!vw || !vh) return null;
-    const w = Math.min(captureWidth, vw);
+    const w = Math.min(width, vw);
     const h = Math.round((w * vh) / vw);
     if (grab.width !== w || grab.height !== h) {
       grab.width = w;
@@ -412,6 +496,7 @@
   }
 
   function onFrame(t) {
+    maybeDetectNet();
     if (analyzing) return analysisFrame(t);
     if (!settings.enabled || !connected || protectedVideo || !video || video.paused) return;
     if (inCache(t)) {
@@ -753,8 +838,8 @@
     const showNet = picking || performance.now() < showNetUntil;
     if (showNet && (net || (picking && picking.length))) {
       const p = picking && picking.length ? picking : net;
-      ctx.strokeStyle = "rgba(255,255,255,0.8)";
-      ctx.lineWidth = 2 * dpr;
+      ctx.strokeStyle = "rgba(0,229,255,0.95)"; // cyan: visible against the white net tape
+      ctx.lineWidth = 3 * dpr;
       ctx.setLineDash([6 * dpr, 6 * dpr]);
       ctx.beginPath();
       ctx.moveTo(p[0][0] * W, p[0][1] * H);
@@ -812,7 +897,7 @@
       text = "Helper app not running";
     } else {
       dot = "ok";
-      text = "Tracing" + (lastMs != null ? ` · ${Math.round(lastMs)} ms` : "") + (net ? " · net ✓" : " · no net set");
+      text = "Tracing" + (lastMs != null ? ` · ${Math.round(lastMs)} ms` : "") + (net ? (netAuto ? " · net (auto) ✓" : " · net ✓") : " · no net set");
       if (settings.showDebug) {
         text += ` · ${framesDone} frames`;
         if (debugInfo) text += ` · ${debugInfo.cands.length} seen` + (debugInfo.tracking ? " · ball locked" : "");

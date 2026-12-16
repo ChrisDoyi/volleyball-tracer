@@ -21,7 +21,11 @@ It has two parts:
 
 You need Python 3.10 or newer ([python.org](https://www.python.org/downloads/)).
 
-- **Windows PC:** double-click `companion/start_helper_windows.bat`.
+- **Windows PC:** install Python 3.12 from python.org (tick "Add python.exe to
+  PATH"), then double-click `companion/start_helper_windows.bat` (if Windows
+  warns about it, click More info, then Run anyway). It uses the volleyball AI
+  model and sets up the GPU version of PyTorch on an NVIDIA card (a few GB, one
+  time).
 - **Mac:** open Terminal, type `cd ` (with a space), drag the `companion`
   folder into the window, press Enter, then run `bash start_helper_mac.sh`.
 
@@ -55,9 +59,10 @@ It prints `Listening on ws://127.0.0.1:8765` when ready.
 
 ### Updating
 
-Download the new zip and leave it in Downloads. In the helper's Terminal
-window press Ctrl+C, then the up arrow and Enter to run the start command
-again. It installs the newest zip from Downloads over your folder and starts.
+Download the new zip and leave it in Downloads. On the Mac, press Ctrl+C in
+the helper's Terminal window, then the up arrow and Enter to run the start
+command again. On Windows, close the helper window and double-click
+`start_helper_windows.bat` again. It installs the newest zip from Downloads over your folder and starts.
 The tracer in Chrome notices the new version and reloads itself, along with the
 YouTube tab. (Updates before this one still need the extension's reload button
 in chrome://extensions once.)

@@ -136,6 +136,16 @@ It prints `Listening on ws://127.0.0.1:8765` when ready.
 - **Save all touches (CSV):** every touch with its time, rally, air time,
   speed and set height, for a spreadsheet.
 
+### Keep score
+
+The score panel starts at 0–0. Each confirmed serve awards the preceding
+point to the side that serves. The panel shows question marks while a
+point is awaiting the next serve or when the tracker cannot follow the
+score reliably. Use **Set score** to enter the current totals, the **+** and
+**−** buttons to adjust a total, or **Swap sides** after the teams change
+ends. Manual changes are saved at the current video time. Turn off
+**Show score** in the popup to hide the panel and rally-card score.
+
 ### Label touches by hand
 
 Open the Volleyball Tracer popup and turn on **Label touches**. With the

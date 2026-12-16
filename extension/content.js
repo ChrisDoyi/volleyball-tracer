@@ -137,7 +137,7 @@
           if (store === live) store.segments.clear();
           break;
         case "segment_start":
-          store.segments.set(ev.seg, { label: ev.label, pts: [], end: null });
+          store.segments.set(ev.seg, { label: ev.label, pts: [], end: null, flight: ev.flight ?? ev.seg });
           break;
         case "point": {
           const s = store.segments.get(ev.seg);
@@ -508,7 +508,7 @@
     for (const [id, s] of c.store.segments) {
       const flat = [];
       for (const p of s.pts) flat.push(+p.t.toFixed(3), +p.x.toFixed(4), +p.y.toFixed(4));
-      segs.push([id, s.label, s.end, flat]);
+      segs.push([id, s.label, s.end, flat, s.flight]);
     }
     return { v: 1, start: c.start, end: c.end, segs, flights: c.store.flights };
   }
@@ -516,10 +516,10 @@
   function deserializeCache(d) {
     if (!d || d.v !== 1) return null;
     const store = newStore();
-    for (const [id, label, end, flat] of d.segs) {
+    for (const [id, label, end, flat, flight] of d.segs) {
       const pts = [];
       for (let i = 0; i + 2 < flat.length; i += 3) pts.push({ t: flat[i], x: flat[i + 1], y: flat[i + 2] });
-      store.segments.set(id, { label, end, pts });
+      store.segments.set(id, { label, end, pts, flight: flight ?? id });
     }
     store.flights = d.flights || [];
     return { start: d.start, end: d.end, store };
@@ -563,6 +563,67 @@
   function hideCover() {
     if (cover) cover.remove();
     cover = null;
+  }
+
+  // ------------------------------------------------------- smooth flights
+  // A ball in flight follows a smooth arc, so each flight is drawn as a
+  // least-squares curve through its detections instead of joining the dots.
+  function polyfit(ts, vs, deg, ws) {
+    const n = deg + 1;
+    const A = Array.from({ length: n }, () => new Array(n).fill(0));
+    const b = new Array(n).fill(0);
+    for (let k = 0; k < ts.length; k++) {
+      const pw = [1];
+      for (let i = 1; i < n; i++) pw.push(pw[i - 1] * ts[k]);
+      const w = ws ? ws[k] : 1;
+      for (let i = 0; i < n; i++) {
+        b[i] += w * pw[i] * vs[k];
+        for (let j = 0; j < n; j++) A[i][j] += w * pw[i] * pw[j];
+      }
+    }
+    // Gaussian elimination with partial pivoting.
+    for (let c = 0; c < n; c++) {
+      let piv = c;
+      for (let r = c + 1; r < n; r++) if (Math.abs(A[r][c]) > Math.abs(A[piv][c])) piv = r;
+      [A[c], A[piv]] = [A[piv], A[c]];
+      [b[c], b[piv]] = [b[piv], b[c]];
+      if (Math.abs(A[c][c]) < 1e-12) return null;
+      for (let r = c + 1; r < n; r++) {
+        const f = A[r][c] / A[c][c];
+        for (let j = c; j < n; j++) A[r][j] -= f * A[c][j];
+        b[r] -= f * b[c];
+      }
+    }
+    const x = new Array(n).fill(0);
+    for (let i = n - 1; i >= 0; i--) {
+      let v = b[i];
+      for (let j = i + 1; j < n; j++) v -= A[i][j] * x[j];
+      x[i] = v / A[i][i];
+    }
+    return x;
+  }
+
+  function fitFlight(segs, now) {
+    const pts = [];
+    for (const s of segs) for (const p of s.pts) if (p.t <= now + 0.02) pts.push(p);
+    pts.sort((a, b) => a.t - b.t);
+    if (pts.length < 2) {
+      const p = pts[0] || { x: 0, y: 0 };
+      return () => [p.x, p.y];
+    }
+    const t0 = pts[0].t;
+    const ts = pts.map((p) => p.t - t0);
+    const span = ts[ts.length - 1];
+    const degY = pts.length >= 4 && span >= 0.12 ? 2 : 1;
+    const degX = pts.length >= 8 && span >= 0.4 ? 2 : 1;
+    // Pin the curve to the contact points so consecutive flights join up.
+    const ended = segs.some((s) => s.end != null && s.end <= now) && segs.every((s) => s.end != null);
+    const ws = pts.map((_, i) => (i === 0 || (ended && i === pts.length - 1) ? 15 : 1));
+    const cx = polyfit(ts, pts.map((p) => p.x), degX, ws);
+    const cy = polyfit(ts, pts.map((p) => p.y), degY, ws);
+    if (!cx || !cy) return (t) => [pts[0].x, pts[0].y];
+    const ev = (c, t) => c.reduce((acc, v, i) => acc + v * Math.pow(t, i), 0);
+    return (t) => [ev(cx, t - t0), ev(cy, t - t0)];
   }
 
   // ------------------------------------------------------------------- draw
@@ -609,6 +670,14 @@
     ctx.lineJoin = "round";
     ctx.lineWidth = lw;
 
+    // Points of each flight (a touch-to-touch path, possibly split at the net).
+    const flightPts = new Map();
+    for (const s of store.segments.values()) {
+      if (!flightPts.has(s.flight)) flightPts.set(s.flight, []);
+      flightPts.get(s.flight).push(s);
+    }
+    const fits = new Map();
+
     for (const [id, s] of store.segments) {
       if (!s.pts.length || s.pts[0].t > now + 0.02) continue;
       let alpha = 1;
@@ -617,20 +686,24 @@
         if (store === live) store.segments.delete(id);
         continue;
       }
-      const pts = s.pts.filter((p) => p.t <= now + 0.02);
-      if (pts.length < 2) continue;
+      if (!fits.has(s.flight)) fits.set(s.flight, fitFlight(flightPts.get(s.flight), now));
+      const fit = fits.get(s.flight);
+      const last = s.pts[s.pts.length - 1];
+      // Open live segments run slightly ahead of the last detection to stay on the ball.
+      const ahead = store === live && s.end == null ? 0.08 : 0;
+      const t1 = Math.min(now, s.end != null ? s.end : last.t + ahead);
+      const t0 = s.pts[0].t;
+      if (t1 - t0 < 1 / 120) continue;
       ctx.globalAlpha = alpha;
       ctx.strokeStyle = VBT_COLORS[s.label] || "#fff";
       ctx.beginPath();
-      ctx.moveTo(pts[0].x * W, pts[0].y * H);
-      // Smooth the path with quadratic curves through midpoints.
-      for (let i = 1; i < pts.length - 1; i++) {
-        const mx = ((pts[i].x + pts[i + 1].x) / 2) * W;
-        const my = ((pts[i].y + pts[i + 1].y) / 2) * H;
-        ctx.quadraticCurveTo(pts[i].x * W, pts[i].y * H, mx, my);
+      const steps = Math.max(2, Math.ceil((t1 - t0) * 120));
+      for (let i = 0; i <= steps; i++) {
+        const t = t0 + ((t1 - t0) * i) / steps;
+        const [x, y] = fit(t);
+        if (i === 0) ctx.moveTo(x * W, y * H);
+        else ctx.lineTo(x * W, y * H);
       }
-      const last = pts[pts.length - 1];
-      ctx.lineTo(last.x * W, last.y * H);
       ctx.stroke();
     }
     ctx.globalAlpha = 1;

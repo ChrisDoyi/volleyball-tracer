@@ -129,8 +129,14 @@ class Session:
     def scout(self, t: float, cands) -> list[dict]:
         """Fast-forwarding between points: frames come too far apart to track,
         so only say when a ball is flying (above the net tape, and moving
-        between frames) two frames running. The overlay then goes back a
-        couple of seconds and plays the start of the point at normal speed."""
+        between two frames). The overlay then goes back a couple of seconds
+        and plays the start of the point at normal speed.
+
+        One moving pair is enough. Waiting for two in a row skipped about 7%
+        of whole rallies on the 19 test clips (21% when frames come 0.8 s
+        apart), mostly in gyms where the ball spends little time above the
+        tape. A false stop only costs a few seconds at 1x; a skipped rally
+        is lost."""
         a = self.tracker.cfg.aspect
         floor = max(0.3, getattr(self.detector, "start_score", 0.0))
         net = self.tracker.net_raw
@@ -154,7 +160,7 @@ class Session:
                     moving = True
                     break
         self.scout_hits = self.scout_hits + 1 if moving else 0
-        if self.scout_hits >= 2:
+        if self.scout_hits >= 1:
             self.scout_hits = 0
             return [{"type": "airborne", "t": t}]
         return []

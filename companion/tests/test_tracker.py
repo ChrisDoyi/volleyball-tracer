@@ -16,9 +16,11 @@ FPS = 60.0
 
 
 def run_points(net, noise=0.0, distractors=0, n_rallies=2, seed=1, fps=FPS, hide=(), ball=True,
-               distractor_score=0.5, start_score=0.0):
+               distractor_score=0.5, start_score=0.0, extra=None, gap=3.0):
     rng = np.random.default_rng(seed)
-    samples, touches, total = schedule(n_rallies, fps)
+    samples, touches, total = schedule(n_rallies, fps, gap=gap)
+    if extra:
+        samples = samples + extra(touches, fps)
     by_frame = {int(round(t * fps)): (x, y) for t, x, y in samples}
     tr = Tracker(TrackerConfig(aspect=16 / 9, start_score=start_score), net=net)
     events = []
@@ -107,3 +109,25 @@ def test_touch_while_hidden_is_found():
 def test_no_lines_from_low_confidence_false_sightings():
     _, events, _ = run_points(NET, ball=False, distractors=6, distractor_score=0.1, start_score=0.3)
     assert not [e for e in events if e["type"] == "segment_start"]
+
+
+def _toss_back(touches, fps):
+    """Ball lobbed back to the server between points (doesn't cross the net)."""
+    t_serve2 = [t for t, label in touches if label == "serve"][1]
+    t0, dur = t_serve2 - 1.2, 0.55
+    out = []
+    for k in range(int(dur * fps)):
+        tt = k / fps
+        out.append((t0 + tt, 0.85 - 0.13 * tt / dur, 0.7 - 0.6 * tt + 0.8 * tt * tt))
+    return out
+
+
+@pytest.mark.parametrize("net", [NET, None])
+def test_dead_ball_between_points_is_not_drawn(net):
+    # Ball comes back to the server about 3 s after the point ends.
+    _, events, touches = run_points(net, extra=_toss_back, gap=5.0)
+    t_serve2 = [t for t, label in touches if label == "serve"][1]
+    shown = [e for e in events if e["type"] in ("segment_start", "point") and t_serve2 - 1.25 < e["t"] < t_serve2 - 0.6]
+    assert not shown
+    assert flight_labels(events) == EXPECTED * 2
+    assert any(e["type"] == "rally_end" for e in events)

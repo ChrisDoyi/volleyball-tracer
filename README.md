@@ -28,6 +28,8 @@ You need Python 3.10 or newer ([python.org](https://www.python.org/downloads/)).
   time).
 - **Mac:** open Terminal, type `cd ` (with a space), drag the `companion`
   folder into the window, press Enter, then run `bash start_helper_mac.sh`.
+  It uses the volleyball AI model too (on Apple Silicon it runs on the Mac's
+  GPU; the first start installs it, about 500 MB, a few minutes).
 
 The first run installs what it needs. Leave the window open while watching.
 It prints `Listening on ws://127.0.0.1:8765` when ready.
@@ -152,12 +154,13 @@ local IP address, and in the extension settings on the Mac set Helper app to
 
 ### Better ball detection (AI model)
 
-The default detector looks for small moving blobs and struggles on real
-broadcasts. For a trained volleyball detector, start the helper with:
+Both start scripts use the volleyball AI model unless told otherwise. The
+basic detector (small moving blobs, no download) misses the ball in most real
+games; to use it anyway:
 
 ```
-bash start_helper_mac.sh --model volleyball        # Mac
-start_helper_windows.bat --model volleyball             # Windows
+bash start_helper_mac.sh --detector motion        # Mac
+start_helper_windows.bat --detector motion        # Windows
 ```
 
 The first run installs the AI add-on (a few minutes) and downloads a 6 MB

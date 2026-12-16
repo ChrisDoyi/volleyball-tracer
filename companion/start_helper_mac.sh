@@ -22,6 +22,12 @@ if [ -n "$ZIP" ] && [ "$ZIP" -nt "$ROOT/.updated" ]; then
   rm -rf "$TMP"
 fi
 
+# The volleyball AI model by default (like on Windows); the basic motion
+# detector misses the ball in most real games. Any options replace this.
+if [ $# -eq 0 ]; then
+  set -- --model volleyball
+fi
+
 if [ ! -f .venv/.installed ]; then
   echo "Setting up for the first time, this takes a few minutes..."
   rm -rf .venv
@@ -40,7 +46,7 @@ if ! cmp -s requirements.txt .venv/.requirements; then
   cp requirements.txt .venv/.requirements
 fi
 if [[ " $* " == *" --model "* ]] && ! python -c "import ultralytics" 2>/dev/null; then
-  echo "Installing the AI add-on (one time, a few minutes)..."
+  echo "Installing the AI add-on (one time, a few minutes, about 500 MB)..."
   pip install ultralytics || { echo "Install failed. Send a screenshot of this window."; exit 1; }
 fi
 echo "Starting helper app. Keep this window open while watching."

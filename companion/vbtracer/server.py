@@ -29,12 +29,17 @@ class Session:
     def __init__(self, detector_factory):
         self.detector = detector_factory()
         self.tracker = Tracker(TrackerConfig())
+        self.debug = False
+        self.frames = 0
+        self.last_cands = []
 
     def configure(self, msg: dict):
         if "aspect" in msg and msg["aspect"]:
             self.tracker.cfg.aspect = float(msg["aspect"])
         if "net" in msg:
             self.tracker.set_net(msg["net"])
+        if "debug" in msg:
+            self.debug = bool(msg["debug"])
 
     def reset(self):
         self.tracker.reset()
@@ -48,7 +53,9 @@ class Session:
         h, w = frame.shape[:2]
         if abs(self.tracker.cfg.aspect - w / h) > 1e-3:
             self.tracker.cfg.aspect = w / h
-        return self.tracker.update(t, self.detector(frame))
+        cands = self.detector(frame)
+        self.last_cands = [[round(c.x, 4), round(c.y, 4), round(c.score, 2)] for c in cands[:30]]
+        return self.tracker.update(t, cands)
 
 
 async def handler(ws, detector_factory, capture_width):
@@ -68,7 +75,14 @@ async def handler(ws, detector_factory, capture_width):
             if SLOW_MS:
                 await asyncio.sleep(SLOW_MS / 1000)
             ms = (time.perf_counter() - start) * 1000
-            await ws.send(json.dumps({"type": "result", "seq": msg.get("seq"), "t": msg["t"], "ms": round(ms, 1), "events": events}))
+            out = {"type": "result", "seq": msg.get("seq"), "t": msg["t"], "ms": round(ms, 1), "events": events}
+            if session.debug:
+                out["cands"] = session.last_cands
+                out["tracking"] = session.tracker.current is not None
+            await ws.send(json.dumps(out))
+            session.frames += 1
+            if session.frames % 300 == 0:
+                log.info("Processed %d frames (last %.1f ms)", session.frames, ms)
         elif typ == "reset":
             session.reset()
         elif typ == "config":

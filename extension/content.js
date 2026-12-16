@@ -28,6 +28,8 @@
   let protectedVideo = false;
   let lastMs = null;
   let lastCaptureMode = null;
+  let framesDone = 0;
+  let debugInfo = null; // latest detections from the helper app (debug view)
 
   const newStore = () => ({ segments: new Map(), flights: [] });
   let live = newStore();
@@ -52,6 +54,7 @@
     const oldServer = settings.server;
     for (const [k, v] of Object.entries(changes)) settings[k] = v.newValue;
     if (settings.server !== oldServer) reconnect();
+    if ("showDebug" in changes) sendConfig();
     if (!settings.enabled) live = newStore();
     renderSide(true);
   });
@@ -110,6 +113,8 @@
     } else if (msg.type === "result") {
       inflight = Math.max(0, inflight - 1);
       lastMs = msg.ms;
+      framesDone++;
+      if (msg.cands) debugInfo = { cands: msg.cands, tracking: msg.tracking, t: msg.t };
       const store = seqTarget.get(msg.seq) || live;
       seqTarget.delete(msg.seq);
       applyEvents(msg.events || [], store);
@@ -121,7 +126,7 @@
   function sendConfig() {
     if (!video) return;
     const aspect = video.videoWidth && video.videoHeight ? video.videoWidth / video.videoHeight : 16 / 9;
-    send({ type: "config", aspect, net });
+    send({ type: "config", aspect, net, debug: !!settings.showDebug });
   }
 
   // ---------------------------------------------------------------- events
@@ -619,6 +624,17 @@
       ctx.setLineDash([]);
     }
 
+    if (settings.showDebug && debugInfo && store === live) {
+      // Candidate ball detections from the latest processed frame.
+      ctx.lineWidth = 2 * dpr;
+      for (const [x, y, sc] of debugInfo.cands) {
+        ctx.strokeStyle = sc > 0.6 ? "rgba(0,255,120,0.9)" : "rgba(255,220,0,0.8)";
+        ctx.beginPath();
+        ctx.arc(x * W, y * H, 7 * dpr, 0, Math.PI * 2);
+        ctx.stroke();
+      }
+    }
+
     // In pre-analyzed playback the air-time list follows the video time.
     if (store !== live && performance.now() - lastSideRender > 250) renderSide(true);
   }
@@ -653,6 +669,10 @@
     } else {
       dot = "ok";
       text = "Tracing" + (lastMs != null ? ` · ${Math.round(lastMs)} ms` : "") + (net ? "" : " · no net set");
+      if (settings.showDebug) {
+        text += ` · ${framesDone} frames`;
+        if (debugInfo) text += ` · ${debugInfo.cands.length} seen` + (debugInfo.tracking ? " · ball locked" : "");
+      }
     }
     statusEl.textContent = "";
     statusEl.appendChild(el("span", "vbt-dot " + dot));

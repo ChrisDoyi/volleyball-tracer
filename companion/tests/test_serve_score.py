@@ -1,5 +1,12 @@
+import os
+import sys
+
+import numpy as np
 import pytest
 
+sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "tools"))
+from synthetic import end_net, project
+from vbtracer import court
 from vbtracer.tracker import Tracker
 
 
@@ -33,3 +40,30 @@ def test_confirmed_rally_announces_the_serve_and_a_recovered_rally_is_unknown():
         assert events[0]["side"] == expected
         if chain:
             assert events[0]["confidence"] == "missed serve"
+
+
+def test_longer_size_fit_can_resolve_a_serve_if_early_sizes_support_that_side():
+    tracker = Tracker(net=((0.15, 0.4), (0.85, 0.4)))
+    pts = [(i / 30, 0.8, 0.35, 0.9, tracker.size_at_net / depth)
+           for i, depth in enumerate([0.62 - j * 0.001 for j in range(8)] + [0.65, 0.69, 0.73, 0.77, 0.81])]
+    assert tracker._serve_origin(0, pts[:8]) == (None, "ambiguous depth")
+    assert tracker._serve_origin(0, pts) == ("near", "clear depth with longer flight")
+    assert tracker._serve_origin(0, pts[6:]) == (None, "insufficient depth")
+
+
+@pytest.mark.parametrize(("start_z", "motion_z", "expected"), [
+    (-9.5, 19, "near"), (9.5, -19, "far"), (-3, 19, None), (-9.5, -19, None),
+])
+def test_marked_court_uses_a_trusted_flight_from_an_end_line(start_z, motion_z, expected):
+    net = end_net()
+    cam = court.calibrate([project(x, 0, z + 9)[:2] for x, z in court.FAR_HALF], 16 / 9, net)
+    tracker = Tracker(net=net)
+    ts = np.arange(0, 0.85, 1 / 60)
+    positions = court.simulate([0.6, 2.9, start_z], [1.4, 2.1, motion_z], ts)
+    xs, ys, _ = cam.project(positions)
+    points = [(t, x * 16 / 9, y, 0.8, 0) for t, x, y in zip(ts, xs, ys)]
+    assert tracker._serve_origin(0, points) == (None, "insufficient depth")
+    tracker.set_court(cam)
+    side, confidence = tracker._serve_origin(0, points)
+    assert side == expected
+    assert (confidence == "clear calibrated flight") == (expected is not None)

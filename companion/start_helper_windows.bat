@@ -10,5 +10,6 @@ if not exist .venv (
 ) else (
   call .venv\Scripts\activate.bat
 )
+echo %* | find "--model" >nul && (python -c "import ultralytics" 2>nul || pip install ultralytics)
 python -m vbtracer.server %*
 pause

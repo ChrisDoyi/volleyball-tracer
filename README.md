@@ -60,6 +60,21 @@ Run the helper on the PC with `start_helper_windows.bat --lan`, find the PC's
 local IP address, and in the extension settings on the Mac set Helper app to
 `ws://<PC address>:8765`.
 
+### Better ball detection (AI model)
+
+The default detector looks for small moving blobs and struggles on real
+broadcasts. For a trained volleyball detector, start the helper with:
+
+```
+bash start_helper_mac.command --model volleyball        # Mac
+start_helper_windows.bat --model volleyball             # Windows
+```
+
+The first run installs the AI add-on (a few minutes) and downloads a 6 MB
+volleyball model from the open-source VolleyVision project
+(github.com/Shaamallow/VolleyVision; no license stated, so personal use only).
+The download is pinned to one version and checked by hash.
+
 ## How it works
 
 1. **Ball detection.** Default: a motion detector that finds small, roundish

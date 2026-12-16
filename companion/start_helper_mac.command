@@ -12,5 +12,9 @@ if [ ! -f .venv/.installed ]; then
 else
   source .venv/bin/activate
 fi
+if [[ " $* " == *" --model "* ]] && ! python -c "import ultralytics" 2>/dev/null; then
+  echo "Installing the AI add-on (one time, a few minutes)..."
+  pip install ultralytics || { echo "Install failed. Send a screenshot of this window."; exit 1; }
+fi
 echo "Starting helper app. Keep this window open while watching."
 python -m vbtracer.server "$@"

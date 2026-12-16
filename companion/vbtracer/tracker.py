@@ -1071,6 +1071,13 @@ class Tracker:
             run.insert(0, f)
         if len(run) < cfg.rally_like_flights or sum(info[f][2] for f in run) < cfg.rally_like_flights - 1:
             return None
+        # A server's toss (or a bounce or two before it) goes up and comes back
+        # down in about the same spot: not part of the rally.
+        while len(run) > 2:
+            pts = info[run[0]][3]
+            if math.dist(pts[0][1:3], pts[-1][1:3]) >= 0.08:
+                break
+            run.pop(0)
         # At least one of them seen long enough to fall like a ball in the air.
         for f in run:
             pts = info[f][3]

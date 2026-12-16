@@ -18,4 +18,5 @@ const VBT_DEFAULTS = {
   showLegend: true,
   showStats: true,
   showDebug: false,
+  hiddenTypes: [], // touch types whose tracers are hidden (click them in the legend)
 };

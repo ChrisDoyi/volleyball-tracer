@@ -31,7 +31,12 @@
   let framesDone = 0;
   let debugInfo = null; // latest detections from the helper app (debug view)
 
-  const newStore = () => ({ segments: new Map(), flights: [] });
+  const newStore = () => ({ segments: new Map(), flights: [], rallies: [], idOffset: 0, maxId: 0 });
+  // Live tracking is redone after every seek, so rallies and averages seen live
+  // are kept here for the whole video.
+  let rallyLog = [];
+  let statsLog = {};
+  let replay = null; // { until, rate } while a rally replays in slow motion
   let live = newStore();
   let cache = null; // {start, end, store}: pre-analyzed range of this video
   let analyzing = null; // {start, end, store, prevMuted, prevRate, lastSeq, done}
@@ -170,25 +175,62 @@
   }
 
   // ---------------------------------------------------------------- events
+  function noteRally(list, ev) {
+    // A flight starting with a serve opens a rally; later flights count as touches.
+    if (Math.abs(ev.t - (ev.flight ?? ev.t)) > 0.002) return; // net-split continuation
+    const open = [...list].reverse().find((x) => x.t <= ev.t);
+    // A serve, or the first flight after a point ended, starts a rally.
+    if (ev.label === "serve" || !open || (open.closed && ev.t > open.end + 0.5)) {
+      if (!list.some((r) => Math.abs(r.t - ev.t) < 0.5)) {
+        list.push({ t: ev.t, touches: 1, end: ev.t });
+        list.sort((a, b) => a.t - b.t);
+      }
+    } else if (!open.closed && ev.t > open.end + 0.05) {
+      open.touches++;
+      open.end = ev.t;
+    }
+  }
+
   function applyEvents(events, store) {
     for (const ev of events) {
+      // Segment ids restart when the helper resets; keep pre-analyzed ones apart.
+      const id = ev.seg != null ? ev.seg + store.idOffset : null;
+      if (id != null) store.maxId = Math.max(store.maxId, id);
       switch (ev.type) {
         case "reset":
           if (store === live) store.segments.clear();
+          else store.idOffset = store.maxId + 1;
           break;
+        case "rally_end": {
+          // Point over: later flights belong to the next rally.
+          const list = store === live ? rallyLog : store.rallies;
+          const r = [...list].reverse().find((x) => x.t <= ev.t);
+          if (r) r.closed = true;
+          break;
+        }
         case "segment_start":
-          store.segments.set(ev.seg, { label: ev.label, pts: [], end: null, flight: ev.flight ?? ev.seg });
+          store.segments.set(id, { label: ev.label, pts: [], end: null, flight: ev.flight ?? ev.seg });
+          noteRally(store === live ? rallyLog : store.rallies, ev);
           break;
         case "point": {
-          const s = store.segments.get(ev.seg);
+          const s = store.segments.get(id);
           if (s) s.pts.push({ t: ev.t, x: ev.x, y: ev.y });
           break;
         }
         case "segment_end": {
-          const s = store.segments.get(ev.seg);
+          const s = store.segments.get(id);
           if (s) s.end = ev.t;
           if (ev.reason === "touch" && ev.air_time != null) {
             store.flights.push({ label: ev.label, air: ev.air_time, t: ev.t });
+            if (store === live) {
+              const k = statsLog[ev.label] || (statsLog[ev.label] = { n: 0, sum: 0, seen: new Set() });
+              const key = ev.t.toFixed(1); // the same touch tracked again after a seek counts once
+              if (!k.seen.has(key)) {
+                k.seen.add(key);
+                k.n++;
+                k.sum += ev.air_time;
+              }
+            }
             if (store === live) {
               if (store.flights.length > 6) store.flights.shift();
               renderSide(true);
@@ -198,12 +240,12 @@
         }
         case "trim": {
           // The ball was touched while hidden: drop predicted path after the touch.
-          const s = store.segments.get(ev.seg);
+          const s = store.segments.get(id);
           if (s) s.pts = s.pts.filter((p) => p.t <= ev.t);
           break;
         }
         case "label": {
-          const s = store.segments.get(ev.seg);
+          const s = store.segments.get(id);
           if (s) s.label = ev.label;
           break;
         }
@@ -297,6 +339,8 @@
     for (const n of [canvas, hud, side, cover]) n && n.remove();
     video = canvas = ctx = hud = side = statusEl = cover = null;
     live = newStore();
+    rallyLog = [];
+    statsLog = {};
     cache = null;
   }
 
@@ -310,6 +354,8 @@
   function onNewMedia() {
     if (analyzing) return;
     live = newStore();
+    rallyLog = [];
+    statsLog = {};
     protectedVideo = false;
     loadVideoData();
     sendConfig();
@@ -671,6 +717,16 @@
       store.segments.set(id, { label, end, pts, flight: flight ?? id });
     }
     store.flights = d.flights || [];
+    // Rallies: flights that start with a serve, in time order.
+    const firsts = new Map();
+    for (const seg of store.segments.values()) {
+      if (!seg.pts.length) continue;
+      const f = firsts.get(seg.flight);
+      if (!f || seg.pts[0].t < f.t) firsts.set(seg.flight, { t: seg.pts[0].t, label: seg.label });
+    }
+    for (const [flight, f] of [...firsts].sort((a, b) => a[0] - b[0])) {
+      noteRally(store.rallies, { t: flight, flight, label: f.label });
+    }
     return { start: d.start, end: d.end, store };
   }
 
@@ -797,6 +853,7 @@
   function draw() {
     requestAnimationFrame(draw);
     if (!video || !canvas) return;
+    checkReplay();
     const r = contentRect();
     const dpr = window.devicePixelRatio || 1;
     const W = Math.round(r.width * dpr);
@@ -827,8 +884,10 @@
     }
     const fits = new Map();
 
+    const hiddenTypes = settings.hiddenTypes || [];
     for (const [id, s] of store.segments) {
       if (!s.pts.length || s.pts[0].t > now + 0.02) continue;
+      if (hiddenTypes.includes(s.label)) continue;
       let alpha = 1;
       if (s.end != null && now > s.end) alpha = 1 - (now - s.end) / settings.fadeSec;
       if (alpha <= 0) {
@@ -969,12 +1028,52 @@
     return live.flights.slice(-6).reverse();
   }
 
+  function currentRallies() {
+    const now = video ? video.currentTime : 0;
+    const list = video && inCache(now) ? cache.store.rallies : rallyLog;
+    return list.filter((r) => r.t <= now + 0.1);
+  }
+
+  function fmtTime(t) {
+    const m = Math.floor(t / 60);
+    const sec = Math.floor(t % 60);
+    return `${m}:${String(sec).padStart(2, "0")}`;
+  }
+
+  function seekTo(t, rate) {
+    if (!video) return;
+    if (replay) video.playbackRate = replay.rate;
+    replay = null;
+    video.currentTime = Math.max(0, t);
+    if (rate) {
+      replay = { rate: video.playbackRate || 1, until: null };
+      video.playbackRate = rate;
+    }
+    video.play().catch(() => {});
+  }
+
+  function replayRally(r, list) {
+    const next = list.find((x) => x.t > r.t + 0.5);
+    seekTo(r.t - 1.5, 0.5);
+    // Back to normal speed once the rally is over.
+    replay.until = next ? Math.min(next.t - 1, r.end + 3) : r.end + 3;
+    flashStatus("Replaying rally at half speed", 2500);
+  }
+
+  function checkReplay() {
+    if (replay && video && replay.until != null && video.currentTime >= replay.until) {
+      video.playbackRate = replay.rate;
+      replay = null;
+    }
+  }
+
   function renderSide() {
     if (!side) return;
     lastSideRender = performance.now();
     if (video && cache) setStatus();
     side.style.display = settings.enabled && (settings.showLegend || settings.showStats) ? "" : "none";
     side.textContent = "";
+    const hiddenTypes = settings.hiddenTypes || [];
     const row = (label, value) => {
       const r = el("div", "row");
       const sw = el("span", "sw");
@@ -983,12 +1082,72 @@
       if (value) r.appendChild(el("span", "val", value));
       return r;
     };
-    if (settings.showLegend) for (const name of Object.keys(VBT_COLORS)) side.appendChild(row(name));
-    const fl = settings.showStats ? currentFlights() : [];
+    const clickable = (r, fn, title) => {
+      r.classList.add("click");
+      if (title) r.title = title;
+      for (const type of ["pointerdown", "mousedown", "dblclick"]) r.addEventListener(type, (e) => e.stopPropagation());
+      r.addEventListener("click", (e) => {
+        e.stopPropagation();
+        e.preventDefault();
+        fn();
+      });
+      return r;
+    };
+    if (settings.showLegend) {
+      for (const name of Object.keys(VBT_COLORS)) {
+        const r = row(name);
+        if (hiddenTypes.includes(name)) r.classList.add("off");
+        side.appendChild(
+          clickable(r, () => {
+            const h = new Set(settings.hiddenTypes || []);
+            if (h.has(name)) h.delete(name);
+            else h.add(name);
+            settings.hiddenTypes = [...h];
+            chrome.storage.sync.set({ hiddenTypes: settings.hiddenTypes });
+            renderSide(true);
+          }, `Click to ${hiddenTypes.includes(name) ? "show" : "hide"} ${name} tracers`)
+        );
+      }
+    }
+    if (!settings.showStats) return;
+    const fl = currentFlights();
     if (fl.length) {
       side.appendChild(el("h4", null, "Air time"));
       for (const f of fl) side.appendChild(row(f.label, f.air.toFixed(2) + " s"));
     }
+    const avgs = currentAverages().filter((a) => a.n >= 2);
+    if (avgs.length) {
+      side.appendChild(el("h4", null, "Average air time"));
+      for (const a of avgs) side.appendChild(row(a.label, `${(a.sum / a.n).toFixed(2)} s ×${a.n}`));
+    }
+    const rallies = currentRallies();
+    if (rallies.length) {
+      side.appendChild(el("h4", null, "Rallies (click to watch)"));
+      const all = video && inCache(video.currentTime) ? cache.store.rallies : rallyLog;
+      for (const r of rallies.slice(-5).reverse()) {
+        const line = el("div", "row");
+        line.append(el("span", "play", "▶"), document.createTextNode(`${fmtTime(r.t)} · ${r.touches} touch${r.touches === 1 ? "" : "es"}`));
+        side.appendChild(clickable(line, () => seekTo(r.t - 1.5), "Watch this rally"));
+      }
+      const last = rallies[rallies.length - 1];
+      const rep = el("div", "row replay", "↺ Replay last rally at ½ speed");
+      side.appendChild(clickable(rep, () => replayRally(last, all), "Slow-motion replay of the last rally"));
+    }
+  }
+
+  function currentAverages() {
+    if (video && inCache(video.currentTime)) {
+      const now = video.currentTime;
+      const by = {};
+      for (const f of cache.store.flights) {
+        if (f.t > now) continue;
+        const k = by[f.label] || (by[f.label] = { label: f.label, n: 0, sum: 0 });
+        k.n++;
+        k.sum += f.air;
+      }
+      return Object.values(by);
+    }
+    return Object.entries(statsLog).map(([label, k]) => ({ label, n: k.n, sum: k.sum }));
   }
 
   // ------------------------------------------------------------------- boot

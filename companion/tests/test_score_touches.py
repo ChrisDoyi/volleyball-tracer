@@ -34,3 +34,38 @@ def test_overlapping_tolerances_are_matched_one_to_one():
     assert match_touches([1, 1.2], [1.14, 1.3])[0] == [(1, 1.14), (1.2, 1.3)]
     assert match_touches([1, 1.1], [1.08])[0] == [(1.1, 1.08)]
     assert match_touches([10], [10.15])[0] == [(10, 10.15)]
+    assert match_touches([10], [10.20])[0] == [(10, 10.20)]
+    assert match_touches([10], [10.21])[0] == []
+
+
+def test_quarter_second_reaction_lag(tmp_path):
+    path = tmp_path / "lagged-labels.json"
+    path.write_text(json.dumps({"video_id": "gym", "marks": [
+        {"t": t, "kind": "touch"} for t in (101.25, 102.25, 103.25)
+    ] + [{"t": 104.25, "kind": "point_over"}]}))
+    output = report(*score(load_labels(path, "gym", 100, 20), [1, 2, 3]))
+    assert "Reaction lag: +0.250 s" in output
+    assert "Matched timing spread (SD): 0.000 s" in output
+    assert "Precision 100.0% | Recall 100.0% | Mean extra touches per rally 0.00" in output
+    print(output)
+
+
+def test_between_point_flights_are_separate_from_extras(tmp_path):
+    path = tmp_path / "with-gap-labels.json"
+    path.write_text(json.dumps({"video_id": "gym", "marks": [
+        {"t": 1.25, "kind": "touch"}, {"t": 2.25, "kind": "point_over"},
+        {"t": 4.25, "kind": "touch"}, {"t": 5.25, "kind": "point_over"},
+    ]}))
+    output = report(*score(load_labels(path, "gym", 0, 20), [0.2, 1, 2.5, 3.2, 4, 5.9]))
+    assert "Reaction lag: +0.250 s" in output
+    assert "Between points: 2 [2.500, 3.200]" in output
+    assert "Precision 100.0% | Recall 100.0% | Mean extra touches per rally 0.00" in output
+    print(output)
+
+
+def test_loose_labels_get_a_warning_instead_of_summary_metrics():
+    marks = [(t, "touch") for t in (1, 2, 3, 4)] + [(5, "point_over")]
+    output = report(*score(marks, [0.82, 2.18, 2.82, 4.18]))
+    assert "Matched timing spread (SD): 0.180 s" in output
+    assert "too loose to score" in output
+    assert "Precision" not in output

@@ -42,6 +42,7 @@
   let netAuto = false; // was the net found automatically (vs clicked)?
   let netDetect = { tries: 0, results: [], busy: false, gaveUp: false, nextAt: 0 };
   let showNetUntil = 0;
+  let orphaned = false;
 
   const grab = document.createElement("canvas");
   const grabCtx = grab.getContext("2d");
@@ -74,7 +75,9 @@
     try {
       port = chrome.runtime.connect({ name: "vbtracer" });
     } catch (_) {
-      return; // extension was reloaded; the page needs a refresh
+      orphaned = true; // extension was reloaded (updated); this page runs the old copy
+      setStatus();
+      return;
     }
     port.onMessage.addListener(onMessage);
     port.onDisconnect.addListener(() => {
@@ -85,6 +88,24 @@
       setTimeout(connectPort, 1000);
     });
     port.postMessage({ type: "connect", server: settings.server });
+  }
+
+  // After an update the helper has newer extension files than Chrome is
+  // running: reload the extension (and this tab) once to pick them up.
+  function checkExtensionVersion(theirs) {
+    const mine = chrome.runtime.getManifest().version;
+    if (!theirs || theirs === mine) return;
+    chrome.storage.local.get("reloadTried", (r) => {
+      if (r.reloadTried === theirs) {
+        // Tried already and still old: Chrome loads the extension from another folder.
+        flashStatus("Extension is out of date: click reload on it in chrome://extensions", 10000);
+        return;
+      }
+      chrome.storage.local.set({ reloadTried: theirs }, () => {
+        flashStatus("Updating the extension…", 5000);
+        send({ type: "reload_extension" });
+      });
+    });
   }
 
   function reconnect() {
@@ -123,6 +144,7 @@
       onNetResult(msg.result);
     } else if (msg.type === "hello") {
       captureWidth = msg.capture_width || 640;
+      checkExtensionVersion(msg.ext_version);
     } else if (msg.type === "result") {
       inflight = Math.max(0, inflight - 1);
       lastMs = msg.ms;
@@ -819,14 +841,40 @@
       // Open live segments run slightly ahead of the last detection to stay on the ball.
       const ahead = store === live && s.end == null ? 0.08 : 0;
       const t1 = Math.min(now, s.end != null ? s.end : last.t + ahead);
-      const t0 = s.pts[0].t;
+      // Comet tail: the newest part is solid, older parts fade with age.
+      const trail = settings.trailSec > 0 ? settings.trailSec : 0;
+      const hold = trail * 0.3;
+      const t0 = trail ? Math.max(s.pts[0].t, now - trail) : s.pts[0].t;
       if (t1 - t0 < 1 / 120) continue;
-      ctx.globalAlpha = alpha;
+      const tSolid = trail ? Math.min(t1, Math.max(t0, now - hold)) : t0;
       ctx.strokeStyle = VBT_COLORS[s.label] || "#fff";
+      // Fading part, in short pieces that each get their own opacity.
+      if (tSolid > t0) {
+        ctx.lineCap = "butt";
+        const steps = Math.max(2, Math.ceil((tSolid - t0) * 120));
+        let prev = fit(t0);
+        for (let i = 1; i <= steps; i++) {
+          const ta = t0 + ((tSolid - t0) * (i - 1)) / steps;
+          const tb = t0 + ((tSolid - t0) * i) / steps;
+          const p = fit(tb);
+          const a = alpha * Math.max(0, 1 - (now - (ta + tb) / 2 - hold) / (trail - hold));
+          if (a > 0.01) {
+            ctx.globalAlpha = a;
+            ctx.beginPath();
+            ctx.moveTo(prev[0] * W, prev[1] * H);
+            ctx.lineTo(p[0] * W, p[1] * H);
+            ctx.stroke();
+          }
+          prev = p;
+        }
+        ctx.lineCap = "round";
+      }
+      if (t1 - tSolid < 1 / 240) continue;
+      ctx.globalAlpha = alpha;
       ctx.beginPath();
-      const steps = Math.max(2, Math.ceil((t1 - t0) * 120));
+      const steps = Math.max(2, Math.ceil((t1 - tSolid) * 120));
       for (let i = 0; i <= steps; i++) {
-        const t = t0 + ((t1 - t0) * i) / steps;
+        const t = tSolid + ((t1 - tSolid) * i) / steps;
         const [x, y] = fit(t);
         if (i === 0) ctx.moveTo(x * W, y * H);
         else ctx.lineTo(x * W, y * H);
@@ -883,7 +931,10 @@
     if (!statusEl || picking || performance.now() < flashUntil) return;
     let dot = "";
     let text = "";
-    if (!settings.enabled) {
+    if (orphaned) {
+      dot = "bad";
+      text = "Tracer was updated: refresh this page";
+    } else if (!settings.enabled) {
       text = "Tracer off";
     } else if (protectedVideo) {
       dot = "bad";

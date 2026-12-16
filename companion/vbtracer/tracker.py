@@ -10,6 +10,7 @@ Internally x is scaled by the aspect ratio so distances are in "frame heights".
 
 from __future__ import annotations
 
+from collections import deque
 from dataclasses import dataclass, field
 import math
 
@@ -79,6 +80,14 @@ class TrackerConfig:
     block_net_distance: float = 0.08
     # A tentative track is judged on its most recent stretch only.
     confirm_window: float = 0.3
+    # Furthest (frame heights) the ball may reappear from where it was last seen;
+    # further than that it starts a new track instead of drawing a jump.
+    max_jump: float = 0.4
+    # Sightings that stay put (ceiling lights, a ball on the floor, a head) are
+    # ignored: seen in this share of frames within this window, in about the same spot.
+    static_window: float = 1.5
+    static_share: float = 0.4
+    static_cell: float = 0.012
     # --- camera behind an end line (net runs across the picture) ---
     ball_diameter_m: float = 0.21
     net_length_m: float = 9.3  # antenna to antenna, about
@@ -177,6 +186,7 @@ class Tracker:
         self.team_side = 0  # end-line view: side of the team playing the ball (+1 near, -1 far, 0 unknown)
         self.ball_side = 0  # end-line view: side the ball is on now
         self.last_touch_t: float | None = None
+        self.static_hist: deque = deque()  # (t, cells with a sighting), for the stillness filter
         self.hidden: set[int] = set()  # segments tracked while the ball is dead
         self.held: dict[int, list] = {}  # their events, released if one turns out to be a serve
 
@@ -478,7 +488,8 @@ class Tracker:
             events.append({"type": "reset", "t": t})
         self.last_t = t
 
-        cands = sorted(candidates, key=lambda c: -c.score)[: cfg.max_candidates]
+        cands = sorted(candidates, key=lambda c: -c.score)[:30]
+        cands = self._drop_static(t, cands)[: cfg.max_candidates]
         pts = [(t, c.x * cfg.aspect, c.y, c.score, c.size) for c in cands]
 
         # Lost the ball for too long?
@@ -508,6 +519,26 @@ class Tracker:
         else:
             self._update_tentatives(t, pts, events)
         return self._gate(events)
+
+    def _drop_static(self, t, cands):
+        """Leave out sightings that sit in the same spot frame after frame."""
+        cfg = self.cfg
+        hist = self.static_hist
+        while hist and t - hist[0][0] > cfg.static_window:
+            hist.popleft()
+        now = set()
+        keep = []
+        for c in cands:
+            cx, cy = int(c.x * cfg.aspect / cfg.static_cell), int(c.y / cfg.static_cell)
+            now.add((cx, cy))
+            if len(hist) >= 8:
+                near = [(cx + dx, cy + dy) for dx in (-1, 0, 1) for dy in (-1, 0, 1)]
+                seen = sum(1 for _, cells in hist if any(k in cells for k in near))
+                if seen >= cfg.static_share * len(hist):
+                    continue
+            keep.append(c)
+        hist.append((t, now))
+        return keep
 
     # ------------------------------------------------------- ball in play?
     def _gate(self, events: list[dict]) -> list[dict]:
@@ -576,7 +607,7 @@ class Tracker:
         history = fp + self.pending
         last = history[-1]
         dt_last = t - last[0]
-        reach = cfg.max_speed * dt_last + 0.02
+        reach = min(cfg.max_speed * dt_last + 0.02, cfg.max_jump)
 
         best = None
         best_d = 1e9
@@ -634,8 +665,8 @@ class Tracker:
         # wasn't seen, the path bends between it and the new points.)
         while len(self.pending) >= 3 and not self._smooth(self.pending, cfg.new_path_residual):
             self.pending.pop(0)
-        if len(self.pending) >= 3:
-            self.last_seen_t = t  # a smooth new path: the ball is still around
+        if len(self.pending) >= 3 and self._speed(self.pending) >= cfg.end_confirm_min_speed:
+            self.last_seen_t = t  # a smooth, moving new path: the ball is still around
         if len(self.pending) >= cfg.touch_confirm:
             # A real touch sends the ball further and further from the old
             # flight; noise and fit wobble do not.
@@ -655,11 +686,13 @@ class Tracker:
                 else:
                     self.pending.pop(0)
             elif len(self.pending) >= 3 * cfg.touch_confirm:
-                # Never diverged: same flight after all.
-                for q in self.pending:
-                    self._add_point(seg, q, events)
+                if max(devs) <= 3 * tol:
+                    # Never really diverged: same flight after all.
+                    for q in self.pending:
+                        self._add_point(seg, q, events)
+                    self.coast = []
+                # (Otherwise these were sightings of something else: drop them.)
                 self.pending = []
-                self.coast = []
         return True
 
     def _coast_step(self, t, events):
@@ -768,7 +801,7 @@ class Tracker:
         used = set()
         for tent in self.tentatives:
             last = tent.points[-1]
-            reach = cfg.max_speed * (t - last[0]) + 0.02
+            reach = min(cfg.max_speed * (t - last[0]) + 0.02, cfg.max_jump)
             best_i, best_d = None, 1e9
             for i, p in enumerate(pts):
                 if i in used:

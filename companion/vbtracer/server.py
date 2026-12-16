@@ -12,6 +12,7 @@ import asyncio
 import base64
 import json
 import logging
+import os
 import time
 
 import cv2
@@ -59,10 +60,21 @@ class Session:
         return self.tracker.update(t, cands)
 
 
+def extension_version():
+    """Version of the extension files next to this helper (to spot a stale extension)."""
+    path = os.path.join(os.path.dirname(__file__), "..", "..", "extension", "manifest.json")
+    try:
+        with open(path) as f:
+            return json.load(f).get("version")
+    except (OSError, ValueError):
+        return None
+
+
 async def handler(ws, detector_factory, capture_width):
     log.info("Overlay connected from %s", ws.remote_address)
     session = Session(detector_factory)
-    await ws.send(json.dumps({"type": "hello", "capture_width": capture_width, "version": 1}))
+    hello = {"type": "hello", "capture_width": capture_width, "version": 1, "ext_version": extension_version()}
+    await ws.send(json.dumps(hello))
     async for raw in ws:
         try:
             msg = json.loads(raw)

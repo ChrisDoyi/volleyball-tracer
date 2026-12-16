@@ -78,7 +78,8 @@ Two parts talk over a websocket (`ws://127.0.0.1:8765`):
 - **Rallies only:**
   - After a point ends, it waits 2.5 s with no ball, then plays at 8x. Frames
     are sent with `scout: true`, so the tracker is not fed and the helper only
-    looks for a moving ball above the tape on 2 frames running.
+    looks for a ball above the tape that moved between two frames (one
+    moving pair; 0.12.3 dropped the second, which skipped ~7% of rallies).
   - It then seeks back 2.5 s and plays at 1x, telling the helper to wait for a
     serve.
   - If no flight comes within 6 s, it skips on.
@@ -184,6 +185,11 @@ Two parts talk over a websocket (`ws://127.0.0.1:8765`):
     between points separately, and withholds the summary if the timing
     spread is over 0.12 s.
     `VBRES=1280 VB_TESTDATA=... python score_touches.py labels.json clip14`.
+  - `scout_skips.py`: simulates Rallies only on the 19 clips. With one
+    moving pair (0.12.3), 3 of 111 rallies are skipped whole at 0.4 s frame
+    spacing and 7 at 0.8 s (two pairs: 8 and 23). About 45% of stops find no
+    rally and play on after 6 s. The real frame spacing at 8x on the Mac is
+    not measured yet.
   - `whiteball_helper.py`: helper with a colour-threshold detector for
     synthetic video.
   - `range_server.py`: a static server with byte ranges. Chrome needs these to

@@ -64,8 +64,11 @@ class Session:
         if "debug" in msg:
             self.debug = bool(msg["debug"])
 
-    def reset(self):
+    def reset(self, wait_for_serve: bool = False):
         self.tracker.reset()
+        if wait_for_serve:
+            # Skipped ahead to just before a serve: draw nothing until it's hit.
+            self.tracker.in_play = False
         if hasattr(self.detector, "reset"):
             self.detector.reset()
 
@@ -134,7 +137,7 @@ async def handler(ws, detector_factory, capture_width):
                 log.info("Net found (%s, confidence %.2f)", result["method"], result["confidence"])
             await ws.send(json.dumps({"type": "net_result", "req": msg.get("req"), "result": result}))
         elif typ == "reset":
-            session.reset()
+            session.reset(bool(msg.get("wait_for_serve")))
         elif typ == "config":
             session.configure(msg)
     log.info("Overlay disconnected")

@@ -234,7 +234,11 @@ Two parts talk over a websocket (`ws://127.0.0.1:8765`):
    shifts every later label. Physics labels exist only with the court marked.
 4. 8x scouting can stop on a ball tossed back over the net. It resumes after
    6 s at 1x. It could be tuned on real footage.
-5. Ideas:
+5. **Automatic score counter** (Chris, requested 2026-12-16): start at 0-0,
+   the serving side won the previous point, Near/Far sides with a swap,
+   manual adjust for mid-game starts. Next Codex task; must show "?" rather
+   than a wrong score.
+6. Ideas:
    - landing spots on a court map (the 3D fit already knows them);
    - serve speed distribution per player or side;
    - a court-marking snap and auto-suggest feature.

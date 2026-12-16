@@ -43,7 +43,35 @@ volleyball video, filmed from a fixed camera behind the end line.
 
 ## Tasks, in order
 
-1. **Court-corner snapping.**
+1. **Automatic score counter** (Chris's request).
+   - Rule: the video starts at 0-0, and the side that serves a point won the
+     point before it. So each new serve gives the previous point to the
+     serving side. The first serve of the video gives no point.
+   - Sides are **Near** and **Far** (the camera's end and the other end),
+     not team names, because one camera can't tell teams apart. Teams swap
+     ends between sets, so add a "Swap sides" control.
+   - Which side served comes from the tracker's existing end-line side logic
+     (`_net_side`, `ball_side`, the size-based depth) at the serve's first
+     sighting. Report how sure it is. If a serve's side isn't clear, or a
+     rally might hold two points (a long lost-ball gap, as in clip5 27-61 s;
+     see `outlier_rallies.md`), show the score with a "?" and don't guess.
+     Accuracy over gimmicks: a wrong score is worse than no score.
+   - Manual adjust for videos that start mid-game: in the side panel, +/-
+     buttons for each side and a "Set score" box. Save per video
+     (`score:<videoKey>`) with the video time of each change, so seeking back
+     replays the score correctly from the saved start score.
+   - Show the score small in the side panel and on the rally card. On by
+     default, with a popup toggle to hide it.
+   - Evaluate on the 19 clips before shipping: for each, compare the
+     tracker's serve sides with the serving side seen in `frames/` stills,
+     and where a broadcast scoreboard is visible (clip1 goes 0-0 to 3-6),
+     compare the final score. Report per clip: serves found, serve sides
+     right, wrong and unsure, and points missed or double-counted.
+   - Tests: unit tests for the score rules (first serve, side swap, manual
+     start score, seeking back, unsure serve shows "?"), and a puppeteer check
+     that the panel shows and the +/- buttons work.
+
+2. **Court-corner snapping.**
    - When a corner is clicked in Mark court, the helper refines it to the
      nearest intersection of two painted lines within about 12 px, using
      OpenCV on the frame the extension sends. Add a protocol message for it.
@@ -55,7 +83,7 @@ volleyball video, filmed from a fixed camera behind the end line.
      the snapped points move and whether the drawn-back court lines fit
      better. Also check on synthetic video that speeds don't get worse.
 
-2. **Score Chris's hand labels** (only if Chris has attached a labels file
+3. **Score Chris's hand labels** (only if Chris has attached a labels file
    to this message; otherwise skip).
    - Run `score_touches.py` on each labelled clip and report per clip:
      reaction lag, timing spread, precision, recall, mean extra touches per
@@ -73,7 +101,9 @@ volleyball video, filmed from a fixed camera behind the end line.
 - Each PR link, branch name, and the files changed.
 - `pytest` output (pass and fail counts), and the browser test output if
   the extension changed.
-- Task 1: snap distances and before/after line fit per clip, and the
+- Task 1: the per-clip serve-side table, the final scores against the
+  scoreboard where visible, and screenshots of the panel.
+- Task 2: snap distances and before/after line fit per clip, and the
   synthetic speed numbers before and after.
-- Task 2, if done: the per-clip scores and the proposed rule with its effect.
+- Task 3, if done: the per-clip scores and the proposed rule with its effect.
 - Anything you weren't sure about or left unfinished.

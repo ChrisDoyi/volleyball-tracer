@@ -194,7 +194,6 @@
     canvas = el("canvas", "vbt-canvas");
     container.appendChild(canvas);
     ctx = canvas.getContext("2d");
-    canvas.addEventListener("click", onPickClick);
 
     hud = el("div", "vbt-hud");
     statusEl = el("span", "vbt-pill");
@@ -239,6 +238,7 @@
   function detach() {
     if (!video) return;
     if (analyzing) finishAnalysis(true);
+    if (picking) stopPicking();
     video.removeEventListener("seeking", onSeek);
     video.removeEventListener("loadedmetadata", onNewMedia);
     for (const n of [canvas, hud, side, cover]) n && n.remove();
@@ -283,27 +283,52 @@
   }
 
   // ------------------------------------------------------------ net picking
+  // YouTube layers its own click-catchers over the video, so while choosing
+  // the net we listen at the window level (before anything else sees the
+  // click) and use the click position relative to the video picture.
+  const PICK_EVENTS = ["pointerdown", "pointerup", "mousedown", "mouseup", "click", "dblclick"];
+
   function startPicking() {
     picking = [];
-    canvas.classList.add("vbt-picking");
     hud.classList.add("vbt-attn");
     statusEl.textContent = "Click one end of the net…";
+    for (const t of PICK_EVENTS) window.addEventListener(t, onPickEvent, true);
+    window.addEventListener("keydown", onPickKey, true);
   }
 
-  function onPickClick(e) {
-    if (!picking) return;
-    e.stopPropagation();
-    e.preventDefault();
+  function stopPicking() {
+    picking = null;
+    hud && hud.classList.remove("vbt-attn");
+    for (const t of PICK_EVENTS) window.removeEventListener(t, onPickEvent, true);
+    window.removeEventListener("keydown", onPickKey, true);
+    setStatus();
+  }
+
+  function onPickKey(e) {
+    if (e.key === "Escape") {
+      e.stopPropagation();
+      stopPicking();
+    }
+  }
+
+  function onPickEvent(e) {
+    if (!picking || !canvas) return;
+    if (hud && hud.contains(e.target)) return; // let our own buttons work
     const r = canvas.getBoundingClientRect();
-    picking.push([(e.clientX - r.left) / r.width, (e.clientY - r.top) / r.height]);
-    if (picking.length === 1) {
-      statusEl.textContent = "Now click the other end…";
+    const x = (e.clientX - r.left) / r.width;
+    const y = (e.clientY - r.top) / r.height;
+    if (x < 0 || x > 1 || y < 0 || y > 1) return; // outside the video
+    e.stopImmediatePropagation();
+    e.preventDefault();
+    if (e.type === "pointerdown" && picking.length < 2) {
+      picking.push([x, y]);
+      if (picking.length === 1) statusEl.textContent = "Now click the other end…";
       return;
     }
+    // Finish on the click that ends the second press, so none of it reaches YouTube.
+    if (e.type !== "click" || picking.length < 2) return;
     net = picking;
-    picking = null;
-    canvas.classList.remove("vbt-picking");
-    hud.classList.remove("vbt-attn");
+    stopPicking();
     chrome.storage.local.set({ ["net:" + videoKey()]: net });
     // A new net changes the labels, so saved analysis is out of date.
     if (cache) {
@@ -314,7 +339,7 @@
     sendConfig();
     send({ type: "reset" });
     lastCaptureMode = null;
-    setStatus();
+    flashStatus("Net set ✓");
   }
 
   // ---------------------------------------------------------- frame capture
@@ -668,7 +693,7 @@
       text = "Helper app not running";
     } else {
       dot = "ok";
-      text = "Tracing" + (lastMs != null ? ` · ${Math.round(lastMs)} ms` : "") + (net ? "" : " · no net set");
+      text = "Tracing" + (lastMs != null ? ` · ${Math.round(lastMs)} ms` : "") + (net ? " · net ✓" : " · no net set");
       if (settings.showDebug) {
         text += ` · ${framesDone} frames`;
         if (debugInfo) text += ` · ${debugInfo.cands.length} seen` + (debugInfo.tracking ? " · ball locked" : "");

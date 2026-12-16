@@ -11,9 +11,10 @@ const VBT_COLORS = {
 
 const VBT_DEFAULTS = {
   enabled: true,
-  server: "ws://localhost:8765",
+  server: "ws://127.0.0.1:8765",
   lineWidth: 3,
   fadeSec: 1.0,
   showLegend: true,
   showStats: true,
+  showDebug: false,
 };

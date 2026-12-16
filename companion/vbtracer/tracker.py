@@ -49,7 +49,7 @@ class TrackerConfig:
     rally_gap: float = 2.0
     # Points a tentative track needs before it is accepted as the ball.
     confirm_points: int = 5
-    confirm_residual: float = 0.006
+    confirm_residual: float = 0.01
     # Minimum travel (frame heights) of a tentative track (rejects still blobs).
     confirm_min_travel: float = 0.03
     # Max candidates considered per frame.

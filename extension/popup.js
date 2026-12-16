@@ -1,4 +1,4 @@
-const fields = ["enabled", "lineWidth", "fadeSec", "showLegend", "showStats", "server"];
+const fields = ["enabled", "lineWidth", "fadeSec", "showLegend", "showStats", "showDebug", "server"];
 
 chrome.storage.sync.get(VBT_DEFAULTS, (s) => {
   for (const f of fields) {

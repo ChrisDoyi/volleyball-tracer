@@ -20,7 +20,7 @@ import numpy as np
 import websockets
 
 from .detectors import make_detector
-from .netfind import detect_net
+from .netfind import detect_net, encode_signature, scene_signature
 from .tracker import Tracker, TrackerConfig
 
 log = logging.getLogger("vbtracer")
@@ -37,6 +37,7 @@ class Session:
         self.frames = 0
         self.last_cands = []
         self.net_frames: list[np.ndarray] = []
+        self.net_hints: list = []  # nets the user confirmed before, with their gym's fingerprint
 
     def find_net(self, frame: np.ndarray, first: bool):
         """Look for the net in the median of the last few frames sent for it.
@@ -52,9 +53,13 @@ class Session:
             self.net_frames = []
         self.net_frames = (self.net_frames + [frame])[-NET_FRAMES:]
         if len(self.net_frames) < 4:
-            return None
+            return None, None
         median = np.median(np.stack(self.net_frames), axis=0).astype(np.uint8)
-        return detect_net(median)
+        return detect_net(median, hints=self.net_hints), encode_signature(scene_signature(median))
+
+    def scene_sig(self, frame: np.ndarray) -> str:
+        """Fingerprint of the gym, for a net the user just set by hand."""
+        return encode_signature(scene_signature(frame))
 
     def configure(self, msg: dict):
         if "aspect" in msg and msg["aspect"]:
@@ -131,11 +136,20 @@ async def handler(ws, detector_factory, capture_width):
             jpeg = base64.b64decode(msg["jpeg"].split(",", 1)[-1])
             frame = cv2.imdecode(np.frombuffer(jpeg, np.uint8), cv2.IMREAD_COLOR)
             first = msg.get("req") in (None, 1)
-            result = await asyncio.to_thread(session.find_net, frame, first) if frame is not None else None
+            result, sig = await asyncio.to_thread(session.find_net, frame, first) if frame is not None else (None, None)
             if result:
                 result["net"] = [[float(v) for v in p] for p in result["net"]]
+                result["alts"] = [[[float(v) for v in p] for p in a] for a in result.get("alts", [])]
                 log.info("Net found (%s, confidence %.2f)", result["method"], result["confidence"])
-            await ws.send(json.dumps({"type": "net_result", "req": msg.get("req"), "result": result}))
+            await ws.send(json.dumps({"type": "net_result", "req": msg.get("req"), "result": result, "sig": sig}))
+        elif typ == "net_hints":
+            hints = msg.get("hints")
+            session.net_hints = hints if isinstance(hints, list) else []
+        elif typ == "net_sig":
+            jpeg = base64.b64decode(msg["jpeg"].split(",", 1)[-1])
+            frame = cv2.imdecode(np.frombuffer(jpeg, np.uint8), cv2.IMREAD_COLOR)
+            sig = await asyncio.to_thread(session.scene_sig, frame) if frame is not None else None
+            await ws.send(json.dumps({"type": "net_sig", "sig": sig, "key": msg.get("key")}))
         elif typ == "reset":
             session.reset(bool(msg.get("wait_for_serve")))
         elif typ == "config":

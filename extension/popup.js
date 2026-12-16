@@ -22,3 +22,14 @@ document.getElementById("forget").addEventListener("click", () => {
     });
   });
 });
+
+const gymsBtn = document.getElementById("forgetGyms");
+chrome.storage.local.get("netmem", (o) => {
+  const n = Array.isArray(o.netmem) ? o.netmem.length : 0;
+  gymsBtn.textContent = `Forget remembered gyms (${n})`;
+});
+gymsBtn.addEventListener("click", () => {
+  chrome.storage.local.set({ netmem: [] }, () => {
+    gymsBtn.textContent = "Forgot remembered gyms";
+  });
+});

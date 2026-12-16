@@ -105,6 +105,39 @@ def test_server_uses_median_of_frames():
         x = int(rng.integers(250, 950))
         cv2.rectangle(f, (x, 200), (x + 120, 650), (30, 30, 200), -1)
         results.append(s.find_net(f, first=(i == 0)))
-    assert results[:3] == [None, None, None]
-    (x1, y1), (x2, y2) = results[-1]["net"]
+    assert [r for r, _ in results[:3]] == [None, None, None]
+    result, sig = results[-1]
+    assert sig  # the gym's fingerprint comes back too, to remember the net by
+    (x1, y1), (x2, y2) = result["net"]
     assert abs(y1 - 280 / 720) < 0.01 and abs(y2 - 280 / 720) < 0.01
+
+
+def test_remembered_net_follows_the_same_camera_spot():
+    from vbtracer.netfind import encode_signature, scene_signature
+
+    img = _court_image()
+    mine = [[0.2, 0.39], [0.8, 0.39]]  # what the user confirmed on an earlier video
+    hint = {"net": mine, "sig": encode_signature(scene_signature(img)), "id": 7}
+    # Same gym, camera set up 12 px further right and 9 px lower.
+    moved = cv2.warpAffine(img, np.float32([[1, 0, 12], [0, 1, 9]]), (1280, 720), borderMode=cv2.BORDER_REPLICATE)
+    r = detect_net(moved, hints=[hint])
+    assert r["method"] == "remembered" and r["hint_id"] == 7
+    (x1, y1), (x2, y2) = r["net"]
+    assert abs(x1 - (0.2 + 12 / 1280)) < 0.004 and abs(y1 - (0.39 + 9 / 720)) < 0.004
+    # A different gym: the remembered net is not used.
+    other, _ = _rec_gym_image()
+    r = detect_net(other, hints=[hint])
+    assert r is not None and r["method"] == "tape"
+
+
+def test_offers_next_best_lines():
+    img = _court_image()
+    # A second net-like structure higher up: a balcony rail with bars under it.
+    for x in range(150, 1130, 9):
+        cv2.line(img, (x, 120), (x, 210), (90, 90, 90), 1)
+    cv2.line(img, (150, 120), (1130, 120), (245, 245, 245), 5)
+    cv2.line(img, (150, 210), (1130, 210), (245, 245, 245), 3)
+    r = detect_net(img)
+    lines = [r["net"]] + r["alts"]
+    ys = [round((a[0][1] + a[1][1]) / 2, 3) for a in lines]
+    assert any(abs(y - 280 / 720) < 0.01 for y in ys) and any(abs(y - 120 / 720) < 0.01 for y in ys), ys

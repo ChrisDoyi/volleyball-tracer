@@ -66,9 +66,10 @@ It prints `Listening on ws://127.0.0.1:8765` when ready.
 
 - **Legend:** click a touch type to hide or show its tracers, e.g. hide
   everything but serves to study serve paths.
-- **Air time and speed:** the last few touches with their air time and ball
-  speed, plus the averages per touch type (set tempo, serve speed) for the
-  video so far.
+- **Air time and speed:** the last four touches with their air time and ball
+  speed. Averages per touch type (set tempo and height, serve speed) are
+  folded away under "Averages"; click it to open. Only types with at least
+  three touches are listed.
 - **Speed on the video:** right after each touch a small "62 km/h" appears
   where the ball left the hand, in the touch's colour. Speeds across the
   picture are measured from the ball's own size (a 21 cm ball); speed towards

@@ -1202,9 +1202,9 @@
   function currentFlights() {
     if (video && inCache(video.currentTime)) {
       const now = video.currentTime;
-      return cache.store.flights.filter((f) => f.t <= now).slice(-6).reverse();
+      return cache.store.flights.filter((f) => f.t <= now).slice(-4).reverse();
     }
-    return live.flights.slice(-6).reverse();
+    return live.flights.slice(-4).reverse();
   }
 
   function currentRallies() {
@@ -1629,13 +1629,28 @@
       side.appendChild(el("h4", null, settings.showSpeed ? "Last touches (air time · speed)" : "Air time"));
       for (const f of fl) side.appendChild(row(f.label, f.air.toFixed(2) + " s" + sp(f.kmh) + pk(f.label, f.peak)));
     }
-    const avgs = currentAverages().filter((a) => a.n >= 2);
+    // Averages: folded away until clicked; one or two numbers per touch type
+    // (sets: tempo and height; the rest: speed), types seen at least 3 times.
+    const avgs = currentAverages().filter((a) => a.n >= 3);
     if (avgs.length) {
-      side.appendChild(el("h4", null, "Averages"));
-      for (const a of avgs)
-        side.appendChild(
-          row(a.label, `${(a.sum / a.n).toFixed(2)} s${sp(a.vn ? Math.round(a.vsum / a.vn) : null)}${pk(a.label, a.hn ? a.hsum / a.hn : null)} ×${a.n}`)
-        );
+      const open = !!settings.avgOpen;
+      const h = el("h4", "fold", `${open ? "▾" : "▸"} Averages`);
+      side.appendChild(
+        clickable(h, () => {
+          settings.avgOpen = !open;
+          chrome.storage.sync.set({ avgOpen: settings.avgOpen });
+          renderSide(true);
+        }, open ? "Hide averages" : "Show averages per touch type")
+      );
+      if (open) {
+        for (const a of avgs) {
+          const v = a.vn ? Math.round(a.vsum / a.vn) : null;
+          let text;
+          if (a.label === "set") text = `${(a.sum / a.n).toFixed(2)} s` + (settings.showSpeed && a.hn ? ` · ${(a.hsum / a.hn).toFixed(1)} m` : "");
+          else text = settings.showSpeed && v != null ? `${v} km/h` : `${(a.sum / a.n).toFixed(2)} s`;
+          side.appendChild(row(a.label, text));
+        }
+      }
     }
     const touches = currentTouches();
     if (settings.showSpeed) {

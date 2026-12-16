@@ -223,16 +223,28 @@ class Tracker:
         # box size: boxes 10% too big make gravity look 10% weaker.
         self.gd_samples: list[float] = []
         self.court_cam = None  # court.Camera once the viewer marked the court: speeds in 3D
+        self.court_size_logs: list[float] = []
         self.reset()
 
     def set_court(self, cam):
         """The camera worked out from the court's corners (court.calibrate), or None."""
         self.court_cam = cam
+        self.court_size_logs: list[float] = []
+
+    def _court_size_scale(self) -> float:
+        """How much bigger the detector draws the ball than it really looks,
+        learned from flights fitted through the marked court's camera (the
+        path's shape on screen fixes its distance, so sizes can be checked)."""
+        logs = getattr(self, "court_size_logs", [])
+        if len(logs) >= 3:
+            return float(math.exp(np.median(logs)))
+        return self._size_scale()
 
     # ------------------------------------------------------------------ setup
     def set_net(self, net):
         """net = ((x1, y1), (x2, y2)) in normalized coords, or None."""
         self.net = None
+        self.net_raw = net  # as given (picture fractions), for the court camera
         self.end_net = None
         self.size_at_net = 0.0
         self.net_len = 0.0
@@ -717,11 +729,14 @@ class Tracker:
             t_prev, prev, end_prev, why_prev = self.last_fit
             if why_prev == "touch" and abs(end_prev - flight) < 0.05 and 0 < flight - t_prev < 4 and prev.rms_px < 4.0:
                 start = court.simulate(prev.p0, prev.v0, [flight - t_prev])[0]
-        fl = court.fit_flight(cam, pts, flight, size_scale=self._size_scale(), start=start)
+        fl = court.fit_flight(cam, pts, flight, size_scale=self._court_size_scale(), start=start)
         if fl is None:
             self.last_fit = None
             return
         self.last_fit = (flight, fl, t_end, seg.end_reason)
+        if fl.size_bias is not None and fl.n_sized >= 12 and fl.rms_px < 3.0:
+            self.court_size_logs.append(math.log(self._court_size_scale()) + fl.size_bias)
+            self.court_size_logs = self.court_size_logs[-21:]
         if not court.trusted(fl, cam):
             return
         events.append({

@@ -61,3 +61,29 @@ def test_speeds_from_a_club_camera():
         assert fl.speed == pytest.approx(true, rel=0.08 if label == "attack" else 0.03), label
         prev, prev_dur = fl, dur
         p0 = court.simulate(p0, v0, [dur])[0]
+
+
+def test_summary_draws_the_court_back_where_it_was_clicked():
+    c = court.calibrate(corners(DEFAULT_CAM), A, net=end_net(DEFAULT_CAM))
+    s = court.summary(c)
+    assert s["behind_net_m"] == pytest.approx(9 - DEFAULT_CAM["pos"][2], abs=0.05)
+    assert s["height_m"] == pytest.approx(DEFAULT_CAM["pos"][1], abs=0.05)
+    far_end = s["lines"][0]
+    fl, fr = corners(DEFAULT_CAM)[:2]
+    assert far_end[0] == pytest.approx(list(fl), abs=1e-3)
+    assert far_end[-1] == pytest.approx(list(fr), abs=1e-3)
+    assert len(s["net_lines"]) == 3
+
+
+def test_helper_answers_a_court_message():
+    from vbtracer.server import Session
+
+    s = Session(lambda: (lambda frame: []))
+    s.configure({"aspect": A, "net": end_net(DEFAULT_CAM)})
+    r = s.configure({"court": corners(DEFAULT_CAM), "court_req": 7})
+    assert r["type"] == "court_result" and r["ok"] and r["req"] == 7
+    assert s.tracker.court_cam is not None
+    r = s.configure({"court": [(0.2, 0.5), (0.8, 0.5), (0.8, 0.5), (0.2, 0.5)]})
+    assert not r["ok"] and "error" in r and s.tracker.court_cam is None
+    r = s.configure({"court": None})
+    assert not r["ok"] and "error" not in r

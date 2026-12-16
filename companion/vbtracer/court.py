@@ -121,6 +121,49 @@ def calibrate(corners, aspect: float, net=None) -> Camera | None:
     return cam
 
 
+def _line(cam: Camera, a, b, n=24):
+    """A floor or net line (court metres, 3D ends) as a picture polyline,
+    cut where it passes behind the camera or far out of the frame."""
+    P = np.linspace(np.asarray(a, float), np.asarray(b, float), n)
+    x, y, z = cam.project(P)
+    out = []
+    for xi, yi, zi in zip(x, y, z):
+        if zi > 0.5 and -0.5 < xi < 1.5 and -0.5 < yi < 1.5:
+            out.append([round(float(xi), 4), round(float(yi), 4)])
+    return out if len(out) >= 2 else None
+
+
+def summary(cam: Camera) -> dict:
+    """What the viewer needs to check the calibration: the camera's place in
+    plain words and every court line drawn back where the camera says it is."""
+    lines = []
+    floor = [
+        ((-4.5, 0, 9), (4.5, 0, 9)), ((-4.5, 0, -9), (4.5, 0, -9)),  # end lines
+        ((-4.5, 0, -9), (-4.5, 0, 9)), ((4.5, 0, -9), (4.5, 0, 9)),  # sidelines
+        ((-4.5, 0, 0), (4.5, 0, 0)),  # centre line
+        ((-4.5, 0, 3), (4.5, 0, 3)), ((-4.5, 0, -3), (4.5, 0, -3)),  # attack lines
+    ]
+    for a, b in floor:
+        pl = _line(cam, a, b)
+        if pl:
+            lines.append(pl)
+    h = cam.net_height
+    net = [_line(cam, (-4.5, h, 0), (4.5, h, 0), 2), _line(cam, (-4.5, 0, 0), (-4.5, h, 0), 2),
+           _line(cam, (4.5, 0, 0), (4.5, h, 0), 2)]
+    yaw = math.degrees(math.atan2(cam.R[2, 0], cam.R[2, 2]))
+    return {
+        "camera": cam.to_dict(),
+        "height_m": round(float(cam.C[1]), 2),
+        "behind_net_m": round(float(-cam.C[2]), 2),
+        "off_centre_m": round(float(cam.C[0]), 2),
+        "fov_deg": round(math.degrees(2 * math.atan(0.5 / cam.f)), 1),
+        "yaw_deg": round(yaw, 1),
+        "net_height": h,
+        "lines": lines,
+        "net_lines": [pl for pl in net if pl],
+    }
+
+
 # --------------------------------------------------------------- 3D flights
 def simulate_many(p0, v0, ts, drag=DRAG, step=1 / 120):
     """Ball positions (B x len(ts) x 3) at times ts (from 0, increasing) for
@@ -164,10 +207,13 @@ class Flight3D:
         self.rms_px = rms_px  # how far, on average, the fit misses a sighting (pixels at 720p)
         self.speed_sd = speed_sd  # uncertainty of the speed (m/s)
         self.n = n
+        self.size_bias = None  # detector box size against the fitted path's, log ratio
+        self.n_sized = 0
 
 
 def fit_flight(cam: Camera, pts, t0: float, size_scale: float = 1.0, drag: float | None = None,
-               sd_px: float = 2.0, sd_size: float = 0.15, start=None, sd_start: float = 0.25) -> Flight3D | None:
+               sd_px: float = 2.0, sd_size: float = 0.15, start=None, sd_start: float = 0.25,
+               size_px: float = 1.5) -> Flight3D | None:
     """Fit a throw under gravity and drag to one flight's sightings.
 
     pts: (t, x, y, score, size) with x in frame heights (x * aspect), as the
@@ -191,6 +237,9 @@ def fit_flight(cam: Camera, pts, t0: float, size_scale: float = 1.0, drag: float
     ss = np.array([(p[4] if len(p) > 4 else 0.0) / size_scale for p in pts])
     sized = ss > 0
     sd = sd_px / 720.0
+    # A far ball is only a few pixels wide, and a box a pixel too big or small
+    # is a big error in its size: trust small sizes less.
+    sd_sz = np.sqrt(sd_size ** 2 + (size_px / 720.0 / np.maximum(ss[sized], 1e-6)) ** 2)
 
     # Start: back-project the first sightings at the depth their size gives
     # (or at the net when sizes are missing), and difference them.
@@ -218,7 +267,7 @@ def fit_flight(cam: Camera, pts, t0: float, size_scale: float = 1.0, drag: float
             return None
         r = [(xs - px) * cam.aspect / sd, (ys - py) / sd]
         if sized.any():
-            r.append(np.log(ss[sized] * z[sized] / (cam.f * BALL_M)) / sd_size)
+            r.append(np.log(ss[sized] * z[sized] / (cam.f * BALL_M)) / sd_sz)
         if start is not None:
             r.append((th[:3] - start) / sd_start)
         return np.concatenate(r)
@@ -270,7 +319,14 @@ def fit_flight(cam: Camera, pts, t0: float, size_scale: float = 1.0, drag: float
     speed_sd = float(math.sqrt(max(0.0, grad @ cov[3:, 3:] @ grad)))
     m = 2 * len(ts)
     rms_px = float(math.sqrt(float(r[:m] @ r[:m]) / m)) * sd_px
-    return Flight3D(th[:3], v0, rms_px, speed_sd, len(ts))
+    fl = Flight3D(th[:3], v0, rms_px, speed_sd, len(ts))
+    if sized.sum() >= 6:
+        # How much bigger (log) the detector's boxes are than the ball really
+        # looks on this path: the tracker learns its detector's bias from this.
+        z = cam.project(simulate(th[:3], th[3:], ts, drag))[2]
+        fl.size_bias = float(np.median(np.log(ss[sized] * z[sized] / (cam.f * BALL_M))))
+        fl.n_sized = int(sized.sum())
+    return fl
 
 
 def trusted(fl: Flight3D | None, cam: Camera) -> bool:
@@ -278,7 +334,7 @@ def trusted(fl: Flight3D | None, cam: Camera) -> bool:
     sure of itself, and start somewhere a ball can be hit from."""
     if fl is None or fl.n < 8:
         return False
-    if fl.rms_px > 4.0 or fl.speed_sd > 0.08 * fl.speed + 0.3:
+    if fl.rms_px > 4.0 or fl.speed_sd > 0.12 * fl.speed + 0.3:
         return False
     x, y, z = fl.p0
     return abs(x) < 7.5 and -0.2 < y < 4.5 and -12.5 < z < 12.5 and 1.0 < fl.speed < 45.0

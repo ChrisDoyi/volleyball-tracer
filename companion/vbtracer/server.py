@@ -19,6 +19,7 @@ import cv2
 import numpy as np
 import websockets
 
+from . import court
 from .detectors import MotionDetector, make_detector
 from .netfind import detect_net, encode_signature, scene_signature
 from .tracker import Tracker, TrackerConfig
@@ -38,6 +39,7 @@ class Session:
         self.last_cands = []
         self.net_frames: list[np.ndarray] = []
         self.net_hints: list = []  # nets the user confirmed before, with their gym's fingerprint
+        self.court_corners = None  # the viewer's court clicks, to redo the camera if the frame changes
 
     def find_net(self, frame: np.ndarray, first: bool):
         """Look for the net in the median of the last few frames sent for it.
@@ -66,8 +68,34 @@ class Session:
             self.tracker.cfg.aspect = float(msg["aspect"])
         if "net" in msg:
             self.tracker.set_net(msg["net"])
+            if self.court_corners and "court" not in msg:
+                self.set_court(self.court_corners)  # the tape picks the net height
         if "debug" in msg:
             self.debug = bool(msg["debug"])
+        if "court" in msg:
+            return self.set_court(msg["court"], msg.get("court_req"))
+        return None
+
+    def set_court(self, corners, req=None) -> dict:
+        """Work out the camera from the four clicked court corners (or forget
+        it with None). The reply draws the whole court back over the video so
+        the viewer can see at a glance whether the clicks were right."""
+        reply = {"type": "court_result", "req": req, "ok": False}
+        self.court_corners = corners or None
+        if not corners:
+            self.tracker.set_court(None)
+            return reply
+        aspect = self.tracker.cfg.aspect
+        cam = court.calibrate(corners, aspect, self.tracker.net_raw)
+        self.tracker.set_court(cam)
+        if cam is None:
+            reply["error"] = "Those corners don't fit a court seen from behind. Check the order and try again."
+            log.info("Court corners rejected")
+            return reply
+        reply.update(ok=True, **court.summary(cam))
+        log.info("Court marked: camera %.1f m up, %.1f m behind the net, lens %.2f, net %.2f m",
+                 cam.C[1], -cam.C[2], cam.f, cam.net_height)
+        return reply
 
     def reset(self, wait_for_serve: bool = False):
         self.tracker.reset()
@@ -84,6 +112,8 @@ class Session:
         h, w = frame.shape[:2]
         if abs(self.tracker.cfg.aspect - w / h) > 1e-3:
             self.tracker.cfg.aspect = w / h
+            if self.court_corners:
+                self.set_court(self.court_corners)
         cands = self.detector(frame)
         self.last_cands = [[round(c.x, 4), round(c.y, 4), round(c.score, 2), round(c.size, 4)] for c in cands[:30]]
         return self.tracker.update(t, cands)
@@ -159,7 +189,9 @@ async def handler(ws, detector_factory, capture_width, detector_kind=None):
         elif typ == "reset":
             session.reset(bool(msg.get("wait_for_serve")))
         elif typ == "config":
-            session.configure(msg)
+            reply = session.configure(msg)
+            if reply:
+                await ws.send(json.dumps(reply))
     log.info("Overlay disconnected")
 
 

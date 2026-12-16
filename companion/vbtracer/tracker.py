@@ -40,6 +40,7 @@ class TrackerConfig:
     deviation_speed_factor: float = 0.008
     # Consecutive deviating points needed to declare a touch.
     touch_confirm: int = 3
+    touch_min_score: float = 0.5  # a touch needs one sighting this sure (times start_score)
     # Max distance (frame heights) points of a new path may stray from a smooth fit.
     new_path_residual: float = 0.008
     # A flight needs this many points before touch detection is trusted.
@@ -93,6 +94,12 @@ class TrackerConfig:
     # seconds is ignored.
     static_long_tau: float = 6.0
     static_long_share: float = 0.2
+    # ...and something parked dead still (a held ball, a ball on a cart): seen in
+    # this share of frames over this long, all within this radius and at the same
+    # size. Even a ball at the top of a lob moves more than that in 0.3 s.
+    parked_window: float = 0.3
+    parked_share: float = 0.7
+    parked_radius: float = 0.002
     # --- camera behind an end line (net runs across the picture) ---
     ball_diameter_m: float = 0.21
     net_length_m: float = 9.3  # antenna to antenna, about
@@ -145,6 +152,8 @@ class TrackerConfig:
     # of the last) that rise above the net tape mean a rally is going on.
     rally_like_flights: int = 5
     rally_like_gap: float = 0.8
+    # ...and at least this share of their sightings above the net tape (in the picture).
+    rally_like_high: float = 0.5
     # End-line view: a ball that stays below the net tape (in the picture) in a
     # small patch for this long, with no big rise, is bouncing on the floor,
     # being dribbled or rolling: the point is over. Flights that started in that
@@ -254,6 +263,8 @@ class Tracker:
         self.recent: deque = deque()  # (t, x, y, seg id) of tracked sightings, for the settled-ball check
         self.static_long: dict = {}  # cell -> share of recent frames with a sighting there
         self.static_long_t: float | None = None
+        self.parked_hist: deque = deque()  # (t, [(x, y, size)]) for the parked-object check
+        self.parked: list[list] = []  # [x, y, last seen] of things parked dead still
         self.hidden: set[int] = set()  # segments tracked while the ball is dead
         self.held: dict[int, list] = {}  # their events, released if one turns out to be a serve
         self.speed_done: set[float] = set()  # flights whose speed was sent
@@ -885,7 +896,9 @@ class Tracker:
         it accelerates downwards.
         """
         cfg = self.cfg
-        fp = self.fpts
+        # (A flight after a touch starts at the contact point, often worked out
+        # from the old flight a while before the new one was seen: leave it out.)
+        fp = self.fpts[1:]
         if len(fp) < 8 or self.pending or t - fp[0][0] < cfg.dead_after:
             return False
         win = [p for p in fp if t - p[0] <= cfg.dead_after]
@@ -987,6 +1000,7 @@ class Tracker:
         now = set()
         keep = []
         occ = self.static_long
+        cands = self._drop_parked(t, cands)
         for c in cands:
             cx, cy = int(c.x * cfg.aspect / cfg.static_cell), int(c.y / cfg.static_cell)
             now.add((cx, cy))
@@ -1014,6 +1028,41 @@ class Tracker:
                 occ[k] = v
         for k in now:
             occ[k] = occ.get(k, 0.0) + a
+        return keep
+
+    def _drop_parked(self, t, cands):
+        """Leave out something parked dead still for a few tenths of a second.
+
+        Catches a ball held on the far side or sitting in a cart soon enough
+        that the tracker doesn't follow it (and end the rally when it 'stops').
+        """
+        cfg = self.cfg
+        hist = self.parked_hist
+        while hist and t - hist[0][0] > cfg.parked_window:
+            hist.popleft()
+        a = cfg.aspect
+        r = cfg.parked_radius
+        self.parked = [p for p in self.parked if t - p[2] < 1.0 and t >= p[2]]
+        keep = []
+        for c in cands:
+            spot = next((p for p in self.parked
+                         if abs(c.x - p[0]) * a < 2 * r and abs(c.y - p[1]) < 2 * r), None)
+            if spot is not None:
+                spot[2] = t
+                continue
+            if len(hist) >= 8 and t - hist[0][0] >= 0.8 * cfg.parked_window:
+                hits = 0
+                for _, seen in hist:
+                    for x, y, sz in seen:
+                        if (abs(x - c.x) * a < r and abs(y - c.y) < r
+                                and (not c.size or not sz or abs(sz - c.size) < 0.12 * c.size)):
+                            hits += 1
+                            break
+                if hits >= cfg.parked_share * len(hist):
+                    self.parked.append([c.x, c.y, t])
+                    continue
+            keep.append(c)
+        hist.append((t, [(c.x, c.y, c.size) for c in cands]))
         return keep
 
     # ------------------------------------------------------- ball in play?
@@ -1078,6 +1127,16 @@ class Tracker:
             if math.dist(pts[0][1:3], pts[-1][1:3]) >= 0.08:
                 break
             run.pop(0)
+        # Mostly up in the air (or over the net at least once): players knocking
+        # a ball about low down between points look like a rally otherwise.
+        if self.end_net is not None:
+            fs = set(run)
+            crossed = any(s.end_reason == "net" for sid, s in self.segments.items()
+                          if sid in self.hidden and s.flight_start_t in fs)
+            pts = [p for f in run for p in info[f][3]]
+            high = sum(p[2] < self._tape_y(p[1]) for p in pts) / max(1, len(pts))
+            if not crossed and high < cfg.rally_like_high:
+                return None
         # At least one of them seen long enough to fall like a ball in the air.
         for f in run:
             pts = info[f][3]
@@ -1255,7 +1314,14 @@ class Tracker:
                 # The longer the ball was unseen around the touch, the less exactly
                 # we know where it happened, so allow more slack.
                 unseen = self.pending[0][0] - fp[-1][0]
-                if miss <= cfg.touch_join + 0.3 * unseen:
+                # ...and at least one of them a fairly sure sighting: a few faint
+                # ones (a shoe, a light) don't make a touch.
+                sure = max(p[3] for p in self.pending) >= cfg.touch_min_score * cfg.start_score
+                # ...and moving: a touched ball flies off; something standing still
+                # (a ball held on the far side) only drifts away from the old path.
+                moving = math.dist(self.pending[0][1:3], self.pending[-1][1:3]) >= (
+                    cfg.end_confirm_min_speed * (self.pending[-1][0] - self.pending[0][0]))
+                if miss <= cfg.touch_join + 0.3 * unseen and sure and moving:
                     self._on_touch(events)
                 else:
                     self.pending.pop(0)

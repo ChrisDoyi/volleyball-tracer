@@ -87,6 +87,11 @@
   let courtLines = null; // the marked court drawn back from the helper's camera
   let orphaned = false;
   let labelRecord;
+  let scorePanel = null;
+  let scoreText = null;
+  let scoreCoverage = 0;
+  let scoreEvents = [];
+  let scoreChanges = null;
 
   const grab = document.createElement("canvas");
   const grabCtx = grab.getContext("2d");
@@ -211,6 +216,9 @@
       framesDone++;
       if (msg.cands) debugInfo = { cands: msg.cands, tracking: msg.tracking, t: msg.t };
       const store = seqTarget.get(msg.seq) || live;
+      if (seqTarget.has(msg.seq) && store === live && !ff && !recording) {
+        observeScore(msg.t, msg.events || []);
+      }
       seqTarget.delete(msg.seq);
       applyEvents(msg.events || [], store);
       setStatus();
@@ -585,6 +593,7 @@
     closeClipBox();
     for (const n of [canvas, hud, side, netAsk, cardEl, courtBox]) n && n.remove();
     video = canvas = ctx = hud = side = statusEl = netAsk = cardEl = skipBtn = courtBox = null;
+    scorePanel = scoreText = null;
     netAskText = netYesBtn = netNoBtn = null;
     live = newStore();
     rallyLog = [];
@@ -641,6 +650,14 @@
   function loadVideoData() {
     const key = videoKey();
     loadLabels();
+    scoreEvents = [];
+    scoreCoverage = 0;
+    scoreChanges = null;
+    chrome.storage.local.get("score:" + key, (data) => {
+      if (!video || key !== videoKey()) return;
+      scoreChanges = data["score:" + key]?.changes || [];
+      refreshScore();
+    });
     court = null;
     courtLines = null;
     chrome.storage.local.get(["net:" + key, "cache:" + key, "court:" + key], (o) => {
@@ -661,6 +678,96 @@
       sendConfig();
       setStatus();
     });
+  }
+
+  function observeScore(t, events) {
+    if (t > scoreCoverage + 1.5) {
+      VBT_SCORE.add(scoreEvents, { type: "score_gap", t: scoreCoverage + 1.5, why: "untracked video" });
+    }
+    scoreCoverage = Math.max(scoreCoverage, t);
+    for (const event of events) {
+      if (["serve_start", "rally_end", "rally_resume", "score_gap"].includes(event.type)) {
+        VBT_SCORE.add(scoreEvents, event);
+      }
+    }
+  }
+
+  function scoreAt(t) {
+    const observations = t > scoreCoverage + 1.5
+      ? [...scoreEvents, { type: "score_gap", t: scoreCoverage + 1.5, why: "untracked video" }]
+      : scoreEvents;
+    const result = VBT_SCORE.at(t, observations, scoreChanges || []);
+    if (!scoreChanges) result.unsure = true;
+    return result;
+  }
+
+  function refreshScore() {
+    if (!settings.showScore || !video || !scoreText) return;
+    const current = scoreAt(video.currentTime);
+    const text = VBT_SCORE.display(current);
+    if (scoreText.textContent !== text) scoreText.textContent = text;
+    scoreText.title = current.reason || (current.pending ? "Waiting for the next serve" : current.confidence);
+  }
+
+  function saveScore(change) {
+    if (!video || !scoreChanges || !Number.isFinite(video.currentTime)) return;
+    const key = "score:" + videoKey();
+    scoreChanges.push({ t: video.currentTime, ...change });
+    chrome.storage.local.set({ [key]: { changes: scoreChanges } }, () => {
+      if (chrome.runtime.lastError) flashStatus("Could not save the score", 1800);
+    });
+    refreshScore();
+  }
+
+  function makeScorePanel() {
+    scorePanel = el("section", "vbt-score");
+    scorePanel.addEventListener("keydown", e => e.stopPropagation());
+    scorePanel.addEventListener("click", e => e.stopPropagation());
+    scoreText = el("div", "vbt-score-value");
+    scoreText.setAttribute("aria-live", "polite");
+    scorePanel.appendChild(scoreText);
+    const controls = el("div", "vbt-score-controls");
+    const button = (label, description, action) => {
+      const b = el("button", "vbt-btn", label);
+      b.type = "button";
+      b.title = description;
+      b.setAttribute("aria-label", description);
+      b.addEventListener("click", action);
+      return b;
+    };
+    for (const side of ["near", "far"]) {
+      const name = side === "near" ? "Near" : "Far";
+      for (const delta of [1, -1]) {
+        controls.appendChild(button(name + (delta > 0 ? " +" : " −"), name + (delta > 0 ? " plus one" : " minus one"),
+          () => saveScore({ type: "adjust", side, delta })));
+      }
+    }
+    controls.appendChild(button("Swap sides", "Swap sides", () => saveScore({ type: "swap" })));
+    scorePanel.appendChild(controls);
+    const form = el("form", "vbt-score-controls");
+    const input = (label) => {
+      const box = el("input");
+      box.type = "number";
+      box.min = "0";
+      box.step = "1";
+      box.required = true;
+      box.placeholder = label;
+      box.setAttribute("aria-label", label + " score");
+      form.appendChild(box);
+      return box;
+    };
+    const near = input("Near");
+    const far = input("Far");
+    const apply = el("button", "vbt-btn", "Set score");
+    form.appendChild(apply);
+    form.addEventListener("submit", e => {
+      e.preventDefault();
+      if ([near, far].every(box => Number.isSafeInteger(box.valueAsNumber) && box.valueAsNumber >= 0)) {
+        saveScore({ type: "set", near: near.valueAsNumber, far: far.valueAsNumber });
+        form.reset();
+      }
+    });
+    scorePanel.appendChild(form);
   }
 
   // ------------------------------------------------------------ net picking
@@ -1638,6 +1745,7 @@
   }
 
   function setStatus() {
+    refreshScore();
     if (!statusEl || picking || performance.now() < flashUntil) return;
     if (courtPick || courtCheck) {
       statusEl.textContent = "Marking the court · Esc to cancel";
@@ -1809,6 +1917,7 @@
     }
     cardEl.textContent = "";
     cardEl.append(el("div", "c1", line1.join(" · ")));
+    if (settings.showScore) cardEl.append(el("div", "c2 vbt-card-score", VBT_SCORE.display(scoreAt(endT))));
     if (line2.length) cardEl.append(el("div", "c2", line2.join(" · ")));
     cardEl.classList.add("vbt-show");
     clearTimeout(cardEl._t);
@@ -2269,8 +2378,13 @@
   function renderSide() {
     if (!side) return;
     side.style.display = !settings.sideHidden && (settings.labelTouches ||
-      (settings.enabled && (settings.showLegend || settings.showStats))) ? "" : "none";
+      settings.showScore || (settings.enabled && (settings.showLegend || settings.showStats))) ? "" : "none";
     side.textContent = "";
+    if (settings.showScore) {
+      if (!scorePanel) makeScorePanel();
+      side.appendChild(scorePanel);
+      refreshScore();
+    }
     if (settings.labelTouches && labelRecord !== undefined) {
       const marks = labelRecord?.marks || [];
       const touches = marks.filter((mark) => mark.kind === "touch").length;

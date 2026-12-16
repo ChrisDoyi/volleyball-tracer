@@ -1,0 +1,35 @@
+import pytest
+
+from vbtracer.tracker import Tracker
+
+
+def sized_points(tracker, origin, slope):
+    return [(i / 60, 0.8, 0.35, 0.9, tracker.size_at_net / (origin + slope * i / 60))
+            for i in range(12)]
+
+
+@pytest.mark.parametrize(("origin", "slope", "side"), [
+    (0.62, 0.8, "near"), (1.50, -0.7, "far"),
+    (1.04, -0.2, None), (0.62, -0.8, None),
+])
+def test_serve_side_uses_first_sighting_and_motion_toward_net(origin, slope, side):
+    tracker = Tracker(net=((0.15, 0.4), (0.85, 0.4)))
+    points = sized_points(tracker, origin, slope)
+    result, confidence = tracker._serve_origin(0, points)
+    assert result == side
+    assert (confidence == "clear depth") == (side is not None)
+
+
+def test_confirmed_rally_announces_the_serve_and_a_recovered_rally_is_unknown():
+    for chain, expected in [(None, "near"), ([0], None)]:
+        tracker = Tracker(net=((0.15, 0.4), (0.85, 0.4)))
+        tracker.in_play = False
+        points = sized_points(tracker, 0.62, 0.8)
+        held = []
+        tracker._start_segment(0, "serve", points, 0, held)
+        events = []
+        tracker._start_rally(0, events, chain)
+        assert events[0]["type"] == "serve_start"
+        assert events[0]["side"] == expected
+        if chain:
+            assert events[0]["confidence"] == "missed serve"

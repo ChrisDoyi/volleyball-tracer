@@ -1,0 +1,197 @@
+{
+  "clip1": {
+    "serves": [
+      {
+        "t": 100.433,
+        "frame": 100,
+        "side": "far"
+      },
+      {
+        "t": 138.533,
+        "frame": 138,
+        "side": "near"
+      },
+      {
+        "t": 130.967,
+        "frame": 130,
+        "side": "far"
+      }
+    ]
+  },
+  "clip2": {
+    "serves": [
+      {
+        "t": 124.833,
+        "frame": 124,
+        "side": "far"
+      }
+    ]
+  },
+  "clip3": {
+    "serves": [
+      {
+        "t": 150.817,
+        "frame": 150,
+        "side": "far"
+      }
+    ]
+  },
+  "clip4": {
+    "serves": [
+      {
+        "t": 106.117,
+        "frame": 106,
+        "side": "far"
+      }
+    ]
+  },
+  "clip5": {
+    "serves": [
+      {
+        "t": 27.167,
+        "frame": 26,
+        "side": "far"
+      }
+    ],
+    "missed_boundaries": 1
+  },
+  "clip6": {
+    "serves": [
+      {
+        "t": 174.07,
+        "frame": 174,
+        "side": "near"
+      }
+    ]
+  },
+  "clip7": {
+    "serves": [
+      {
+        "t": 178.211,
+        "frame": 178,
+        "side": "near"
+      }
+    ]
+  },
+  "clip8": {
+    "serves": [
+      {
+        "t": 18.085,
+        "frame": 18,
+        "side": "near"
+      },
+      {
+        "t": 116.35,
+        "frame": 116,
+        "side": "far"
+      }
+    ]
+  },
+  "clip9": {
+    "serves": [
+      {
+        "t": 64.4,
+        "frame": 64,
+        "side": "far"
+      },
+      {
+        "t": 82.666,
+        "frame": 82,
+        "side": "far"
+      }
+    ]
+  },
+  "clip10": {
+    "serves": [
+      {
+        "t": 14.1,
+        "frame": 14,
+        "side": "near"
+      },
+      {
+        "t": 170.433,
+        "frame": 170,
+        "side": "far"
+      }
+    ]
+  },
+  "clip11": {
+    "serves": [
+      {
+        "t": 68.167,
+        "frame": 68,
+        "side": "far"
+      }
+    ]
+  },
+  "clip12": {
+    "serves": [
+      {
+        "t": 120.833,
+        "frame": 120,
+        "side": "far"
+      }
+    ]
+  },
+  "clip13": {
+    "serves": [
+      {
+        "t": 108.367,
+        "frame": 108,
+        "side": "far"
+      }
+    ]
+  },
+  "clip14": {
+    "serves": [
+      {
+        "t": 176.433,
+        "frame": 176,
+        "side": "far"
+      }
+    ]
+  },
+  "clip15": {
+    "serves": []
+  },
+  "clip16": {
+    "serves": [
+      {
+        "t": 56.156,
+        "frame": 56,
+        "side": "far"
+      },
+      {
+        "t": 136.603,
+        "frame": 136,
+        "side": "far"
+      }
+    ]
+  },
+  "clip17": {
+    "serves": [
+      {
+        "t": 82.133,
+        "frame": 82,
+        "side": "near"
+      }
+    ]
+  },
+  "clip18": {
+    "serves": []
+  },
+  "clip19": {
+    "serves": [
+      {
+        "t": 28.462,
+        "frame": 28,
+        "side": "near"
+      },
+      {
+        "t": 84.134,
+        "frame": 84,
+        "side": "far"
+      }
+    ]
+  }
+}

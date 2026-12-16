@@ -345,3 +345,9 @@
   gap: 5px;
   flex: none;
 }
+
+.vbt-score { padding-bottom: 5px; }
+.vbt-score-value { font-weight: 650; margin-bottom: 3px; }
+.vbt-score-controls { pointer-events: auto; display: flex; flex-wrap: wrap; gap: 3px; margin-bottom: 3px; }
+.vbt-score-controls .vbt-btn { padding: 2px 4px; font-size: 10px; }
+.vbt-score-controls input { width: 48px; font-size: 11px; }

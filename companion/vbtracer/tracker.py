@@ -1375,6 +1375,10 @@ class Tracker:
         chain: a run of flights of a rally whose serve was missed; all of them are
         shown, labelled in the usual order from a serve.
         """
+        points = sorted({p[0]: p for seg in self.segments.values()
+                         if seg.flight_start_t == flight for p in seg.points}.values())
+        side, confidence = self._serve_origin(flight, points) if not chain else (None, "missed serve")
+        out.append({"type": "serve_start", "t": flight, "side": side, "confidence": confidence})
         self.in_play = True
         self.ended = None
         self.rally += 1
@@ -1407,6 +1411,19 @@ class Tracker:
                 out.append(ev)
         self.hidden.clear()
         self.held.clear()
+
+    def _serve_origin(self, flight, points):
+        """Estimate the side at the first sighting from the end-line depth fit."""
+        line = self._q_line(points, flight, max_age=0.24)
+        if line is None:
+            return None, "insufficient depth"
+        q, slope, se = line
+        margin = max(0.18, self.cfg.end_touch_margin)
+        # Require the origin to be well away from the net and moving toward it.
+        # A close-up toss or a first sighting at the net cannot identify a server.
+        if q > 0 and abs(q - 1) >= margin + 2 * se and (1 - q) * slope > 0:
+            return ("near" if q < 1 else "far"), "clear depth"
+        return None, "ambiguous depth"
 
     def _update_track(self, t, pts, events):
         cfg = self.cfg
@@ -1864,11 +1881,16 @@ class Tracker:
     def _confirm(self, tent, events):
         self._backfill(tent)
         t0 = tent.points[0][0]
+        if self.in_play and self.segments:
+            recent = [p[0] for seg in list(self.segments.values())[-4:] for p in seg.points if p[0] < t0]
+            if recent and t0 - max(recent) >= 1.5:
+                events.append({"type": "score_gap", "t": max(recent), "why": "lost ball within rally"})
         if not self.in_play:
             # Dead ball: track it quietly; it is only shown if it turns out to be a serve.
             label = "serve"
             self.crossed_since_touch = False
         elif self.last_seen_t is None or self._ball_gone(t0):
+            events.append({"type": "score_gap", "t": t0, "why": "rally began without a confirmed serve"})
             self.rally += 1
             self.crossed_since_touch = False
             label = self._label_for_new_rally()

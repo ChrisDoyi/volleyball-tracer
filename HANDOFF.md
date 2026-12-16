@@ -1,6 +1,6 @@
 # Volleyball Tracer: handoff notes
 
-Status as of 0.12.0 (2026-12-16). Read this first, then `README.md` (user-facing
+Status as of 0.12.1 (2026-12-16). Read this first, then `README.md` (user-facing
 features and setup) and `CODEX_PROMPT.md` (the next task, ready to paste).
 
 ## What it is
@@ -74,8 +74,7 @@ Two parts talk over a websocket (`ws://127.0.0.1:8765`):
     (`Tracker._court_physics`), which also resets the side count.
 - **Pre-analyze was removed in 0.12.** The browser must play the video to hand
   over frames, and YouTube drops quality above 2x, so a 10-minute video still
-  took 5–10 minutes. The cache-playback code in `content.js` is unreachable but
-  still there (removing it is the next task).
+  took 5–10 minutes. Its leftover code was deleted in 0.12.1 (PR #1).
 - **Rallies only:**
   - After a point ends, it waits 2.5 s with no ball, then plays at 8x. Frames
     are sent with `scout: true`, so the tracker is not fed and the helper only
@@ -139,8 +138,8 @@ Two parts talk over a websocket (`ws://127.0.0.1:8765`):
 
 ## Test data and evals
 
-- Unit and simulation tests: `cd companion && python -m pytest -q`. **51 pass**
-  at 0.12.0, in about 30 s.
+- Unit and simulation tests: `cd companion && python -m pytest -q`. **58 pass**
+  at 0.12.1 (61 with PRs #5 and #6), in about 30 s.
   - `test_endview.py`: synthetic end-line rallies with labels, rally ends,
     resume, speed and floor.
   - `test_court.py`: calibration, 3D fits and the helper's court message.
@@ -153,7 +152,8 @@ Two parts talk over a websocket (`ws://127.0.0.1:8765`):
     at 1280 px.
   - `NOTES.md` has the gym, ball, camera and the net marked by eye.
   - `frames/t_SSS.S.jpg` are stills every 2 s.
-  - There is no hand-labelled touch ground truth yet.
+  - There is no hand-labelled touch ground truth yet. 0.12.1 adds the tool to
+    make it (see "Touch labelling" below).
 - `companion/tools/eval/`:
   - `replay_real.py`: replays real detections through the tracker. Run with
     `VB_TESTDATA=<test-data>/data VBRES=1280 python replay_real.py clip14`.
@@ -166,6 +166,24 @@ Two parts talk over a websocket (`ws://127.0.0.1:8765`):
     - The two hidden ones are a 0.22 s blocked attack (7 sightings) and its
       chained follower.
     - Serve +3% to +9%, attacks +5%, sets about 1%.
+    - PR #3 also computes the endpoint average (distance between contacts
+      over time). It reads a median 54% low for sets against the speed off
+      the hand, so the arc fit stays. Chris agreed: show the most consistent
+      one.
+  - `touch_candidates.py` / `.md` (PR #2): per-clip table of suspect touches
+    over all 19 clips (385 of 1,248 flights flagged: short or sparse, small
+    turn, or after a low slow ball) and 10 click-to-watch examples. A
+    synthetic real contact passes the same image-plane test, so the flags
+    only point at what to label.
+  - `outlier_rallies.md` (PR #6): clip1 and clip5 average 13–14 flights per
+    tracker rally. Mostly long points, but clip5 27–61 s is one tracker rally
+    spanning a point break (a 1.65 s gap, under the 2 s lost-ball grace).
+  - `score_touches.py` (PRs #4, #5): scores exported labels against a clip's
+    replay. It estimates the labeller's reaction lag, matches within ±0.2 s
+    after that, starts each rally 0.5 s before its first label, lists flights
+    between points separately, and withholds the summary if the timing
+    spread is over 0.12 s.
+    `VBRES=1280 VB_TESTDATA=... python score_touches.py labels.json clip14`.
   - `whiteball_helper.py`: helper with a colour-threshold detector for
     synthetic video.
   - `range_server.py`: a static server with byte ranges. Chrome needs these to
@@ -176,6 +194,11 @@ Two parts talk over a websocket (`ws://127.0.0.1:8765`):
       H key.
     - Setup: a copy of `extension/` with `http://localhost:8000/*` added to
       `content_scripts.matches`, `google-chrome` and `puppeteer-core`.
+- **Touch labelling** (0.12.1, extension): popup → "Label touches". `X` marks
+  a touch, `Z` the end of a point, `Backspace` undoes a mark within 3 s.
+  Keys do nothing while marking a net or court. Marks are kept per video in
+  `labels:<videoId>`; "Export labels" in the popup downloads the JSON. Label
+  at 0.5x for tighter timing.
 - Other numbers, from earlier work:
   - Rewind fix (0.11.4): jump-backs for a ball back within 6 s of a point end
     went from 53 to 0 over 19 clips.
@@ -202,16 +225,19 @@ Two parts talk over a websocket (`ws://127.0.0.1:8765`):
      - bounces and catches after a kill;
      - a toss-back counted before `rally_end` fires (2 s after the ball is
        lost).
-   - Without hand-labelled ground truth, any rule change is a guess. Label a
-     few rallies first.
+   - Without hand-labelled ground truth, any rule change is a guess. The
+     labelling tool now exists: label clip14's whole stretch, clip5 42–46 s
+     and clip1 28–31 s first, then score them.
+   - Merged points: a 1.65 s gap at a point break kept clip5's points
+     together (see `outlier_rallies.md`).
 3. **Labels without the court marked follow touch order**, so one extra touch
    shifts every later label. Physics labels exist only with the court marked.
-4. The unreachable pre-analyze code in `content.js` (`startAnalysis`,
-   `analysisFrame`, `completeAnalysis`, the cache store, `skipCachedDeadTime`,
-   `cachedRallyEvents`, `serializeCache` and `deserializeCache`) should be
-   deleted.
-5. 8x scouting can stop on a ball tossed back over the net. It resumes after
+4. 8x scouting can stop on a ball tossed back over the net. It resumes after
    6 s at 1x. It could be tuned on real footage.
+5. **Automatic score counter** (Chris, requested 2026-12-16): start at 0-0,
+   the serving side won the previous point, Near/Far sides with a swap,
+   manual adjust for mid-game starts. Next Codex task; must show "?" rather
+   than a wrong score.
 6. Ideas:
    - landing spots on a court map (the 3D fit already knows them);
    - serve speed distribution per player or side;

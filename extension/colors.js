@@ -20,6 +20,7 @@ const VBT_DEFAULTS = {
   showSpeed: true, // ball speed after each touch and set height, on the video and in the side panel
   showCard: true, // summary card when a rally ends
   skipDead: false, // "Rallies only": skip the time between points
+  avgOpen: false, // averages section of the side panel unfolded
   showDebug: false,
   hiddenTypes: [], // touch types whose tracers are hidden (click them in the legend)
 };

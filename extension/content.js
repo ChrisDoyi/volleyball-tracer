@@ -42,6 +42,7 @@
   const FF_RATE = 2; // "Rallies only": playback speed between points (live tracking)
   let ff = null; // { prevRate, endT } while fast-forwarding between points
   let ownSeek = false; // the next seek is ours (skipping dead time), not the viewer's
+  let waitForServe = false; // after skipping to just before a serve, the helper waits for it
   let recording = null; // a rally clip being saved
   let cardEl = null; // end-of-rally summary card
   let lastDrawT = null; // video time at the previous frame (to notice rallies ending in pre-analyzed playback)
@@ -265,10 +266,10 @@
           const s = store.segments.get(id);
           if (s) s.kmh = ev.kmh;
           const f = store.flights.find((x) => x.flight === ev.flight);
-          if (f && f.kmh == null) f.kmh = ev.kmh;
+          if (f && f.kmh == null) f.kmh = plausibleKmh(f.label, ev.kmh);
           if (store === live) {
             const g = touchLog.find((x) => x.flight === ev.flight);
-            if (g && g.kmh == null) g.kmh = ev.kmh;
+            if (g && g.kmh == null) g.kmh = plausibleKmh(g.label, ev.kmh);
           }
           break;
         }
@@ -276,7 +277,7 @@
           const s = store.segments.get(id);
           if (s) s.end = ev.t;
           if (ev.reason === "touch" && ev.air_time != null) {
-            const kmh = s ? store.speeds.get(s.flight) : undefined;
+            const kmh = s ? plausibleKmh(ev.label, store.speeds.get(s.flight)) : undefined;
             const peak = s ? store.heights.get(s.flight) : undefined;
             if (s) s.touch = { label: ev.label, air: ev.air_time, t: ev.t, kmh, peak };
             store.flights.push({ label: ev.label, air: ev.air_time, t: ev.t, flight: s ? s.flight : undefined, kmh, peak });
@@ -735,7 +736,8 @@
       return;
     }
     if (lastCaptureMode !== "live") {
-      send({ type: "reset" });
+      send({ type: "reset", wait_for_serve: waitForServe });
+      waitForServe = false;
       live = newStore();
       lastCaptureMode = "live";
     }
@@ -1248,7 +1250,7 @@
     ctx.lineJoin = "round";
     ctx.lineWidth = Math.max(2, size / 5);
     for (const s of store.segments.values()) {
-      if (s.kmh == null || !s.pts.length || hiddenTypes.includes(s.label)) continue;
+      if (plausibleKmh(s.label, s.kmh) == null || !s.pts.length || hiddenTypes.includes(s.label)) continue;
       const t0 = s.pts[0].t;
       const age = now - t0;
       if (age < 0.12 || age > SPEED_TAG_SEC) continue;
@@ -1276,7 +1278,7 @@
     ctx.lineJoin = "round";
     ctx.lineWidth = Math.max(2, size / 5);
     for (const s of store.segments.values()) {
-      if (s.peak == null || s.peak < 0 || s.label !== "set" || s.end == null || !s.pts.length) continue;
+      if (s.peak == null || s.peak < 0.3 || s.end == null || !s.pts.length) continue;
       if (hiddenTypes.includes(s.label)) continue;
       const age = now - s.end;
       if (age < 0 || age > SPEED_TAG_SEC) continue;
@@ -1287,7 +1289,7 @@
       ctx.globalAlpha = a;
       ctx.strokeStyle = "rgba(0,0,0,0.75)";
       ctx.strokeText(text, top.x * W, top.y * H - 10 * dpr);
-      ctx.fillStyle = VBT_COLORS.set;
+      ctx.fillStyle = VBT_COLORS[s.label] || "#fff";
       ctx.fillText(text, top.x * W, top.y * H - 10 * dpr);
     }
     ctx.globalAlpha = 1;
@@ -1353,6 +1355,12 @@
   }
 
   // ------------------------------------------- rallies only (skip dead time)
+  // Speeds the camera geometry got wrong (a dig at 130 km/h): leave them out.
+  const MAX_KMH = { set: 60, receive: 90, dig: 100, free: 90, serve: 140, attack: 140, block: 140 };
+  function plausibleKmh(label, kmh) {
+    return kmh != null && kmh <= (MAX_KMH[label] || 140) ? kmh : undefined;
+  }
+
   function onLiveRallyEnd(r, t, list) {
     if (r) setTimeout(() => showRallyCard(r, list, t, touchLog), 0);
     if (!settings.skipDead || !video || video.paused || analyzing || recording || replay || ff) return;
@@ -1370,7 +1378,10 @@
     const target = Math.max(ff.endT + 0.3, start - 3);
     stopFastForward();
     if (video.currentTime - target > 0.5) {
+      // What was tracked at double speed is tracked again: forget its rally entries.
+      rallyLog = rallyLog.filter((r) => r.t < target - 0.1);
       ownSeek = true;
+      waitForServe = true;
       video.currentTime = target;
     }
     flashStatus("Next rally", 1500);
@@ -1485,9 +1496,15 @@
     await new Promise((res) => video.addEventListener("seeked", res, { once: true }));
     rec.start(250);
     recording.started = true;
+
     hud.classList.add("vbt-attn");
     statusEl.textContent = "● Recording rally clip…";
     video.play().catch(() => {});
+  }
+
+  function drawRecFrame(R) {
+    R.rctx.drawImage(video, 0, 0, R.rc.width, R.rc.height);
+    if (canvas && canvas.width) R.rctx.drawImage(canvas, 0, 0, R.rc.width, R.rc.height);
   }
 
   function checkRecording() {
@@ -1495,8 +1512,7 @@
     if (!R || !R.started) return;
     const done = video.currentTime >= R.until || video.ended || (video.paused && video.currentTime > R.from + 0.5);
     if (!done) {
-      R.rctx.drawImage(video, 0, 0, R.rc.width, R.rc.height);
-      if (canvas && canvas.width) R.rctx.drawImage(canvas, 0, 0, R.rc.width, R.rc.height);
+      drawRecFrame(R);
       return;
     }
     recording = null;

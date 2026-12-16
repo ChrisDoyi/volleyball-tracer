@@ -107,7 +107,10 @@ class TrackerConfig:
     # the scale; towards or away from the camera it also needs the camera's
     # distance to the net, which isn't known, so a typical one is assumed.
     net_distance_m: float = 13.0
-    speed_window: float = 0.45  # seconds after the touch to measure over
+    speed_window: float = 0.45
+    # Peak height above the net is only given for flights that peak this close
+    # to the net's distance (as a share of it): sets, mostly.
+    height_near_net: float = 0.15  # seconds after the touch to measure over
     # Far balls crawl across the picture: accept slower new tracks and serves.
     end_confirm_min_speed: float = 0.1
     end_serve_min_speed: float = 0.2
@@ -268,6 +271,7 @@ class Tracker:
         self.hidden: set[int] = set()  # segments tracked while the ball is dead
         self.held: dict[int, list] = {}  # their events, released if one turns out to be a serve
         self.speed_done: set[float] = set()  # flights whose speed was sent
+        self.height_done: set[float] = set()  # flights whose peak height was sent
         self.zn_seen: set[float] = set()  # serves already used to learn the net's distance
         self.unproven: set[int] = set()  # picked up mid-point, not yet seen falling with gravity
         self.held_unproven: dict[int, list] = {}
@@ -639,6 +643,8 @@ class Tracker:
             self._learn_net_distance(seg.flight_start_t)
         if seg.flight_start_t not in self.speed_done and reason in ("touch", "lost", "out"):
             self._report_speed(seg, events)  # a short flight: measure what there is
+        if seg.flight_start_t not in self.height_done and reason in ("touch", "lost", "out", "dead"):
+            self._report_height(seg, events)
         ev = {"type": "segment_end", "seg": seg.id, "t": t, "reason": reason}
         if reason == "touch":
             ev["air_time"] = round(t - seg.flight_start_t, 3)
@@ -690,6 +696,65 @@ class Tracker:
             return
         self.speed_done.add(flight)
         events.append({"type": "speed", "seg": segs[0].id, "flight": flight, "kmh": round(v * 3.6)})
+
+    def _report_height(self, seg: Segment, events):
+        flight = seg.flight_start_t
+        self.height_done.add(flight)
+        segs = sorted((s for s in self.segments.values() if s.flight_start_t == flight), key=lambda s: s.id)
+        pts = sorted((p for s in segs for p in s.points), key=lambda p: p[0])
+        h = self._peak_height(pts)
+        if h is not None:
+            events.append({"type": "height", "seg": segs[0].id, "flight": flight, "m": round(h, 1)})
+
+    def _peak_height(self, pts) -> float | None:
+        """How high (m) above the net tape the ball peaked on this flight.
+
+        Only when the top of the flight was seen (the ball rising and then
+        falling). Like the speed, distances come from the ball's size: at the
+        peak the ball is w times further than its own diameter from the camera,
+        so a picture height maps to metres there; the tape's height comes the
+        same way from the net. Best for sets, which peak near the net."""
+        cfg = self.cfg
+        if self.end_net is None or not self.size_at_net:
+            return None
+        sized = [p for p in pts if len(p) > 4 and p[4] > 0]
+        if len(sized) < 8:
+            return None
+        i = min(range(len(sized)), key=lambda k: sized[k][2])
+        t_top = sized[i][0]
+        win = [p for p in sized if abs(p[0] - t_top) <= 0.3]
+        before = sum(p[0] < t_top - 0.03 for p in win)
+        after = sum(p[0] > t_top + 0.03 for p in win)
+        if before < 3 or after < 3:
+            return None  # the top wasn't seen (out of the picture, or hidden)
+        ts = np.array([p[0] for p in win]) - t_top
+        ys = np.array([p[2] for p in win])
+        a, b, c = np.polyfit(ts, ys, 2)
+        if a <= 0:
+            return None
+        tt = -b / (2 * a)
+        if abs(tt) > 0.15:
+            return None
+        y_top = c - b * b / (4 * a)
+        x_top = float(np.polyval(np.polyfit(ts, [p[1] for p in win], 1), tt))
+        inv = 1.0 / (np.array([p[4] for p in win]) / self._size_scale())
+        coef = np.polyfit(ts, inv, 1)
+        res = inv - np.polyval(coef, ts)
+        mad = float(np.median(np.abs(res))) * 1.4826 + 1e-9
+        keep = np.abs(res) <= 2.5 * mad
+        if keep.sum() >= 5 and not keep.all():
+            coef = np.polyfit(ts[keep], inv[keep], 1)
+        w = float(np.polyval(coef, tt))
+        if w <= 0:
+            return None
+        d = cfg.ball_diameter_m
+        w_net = 1.0 / self.size_at_net
+        if abs(w / w_net - 1) > cfg.height_near_net:
+            # Peaked well in front of or behind the net: a camera tilted up or
+            # down throws the height off there, so don't guess.
+            return None
+        h = (self._tape_y(x_top) - 0.5) * w_net * d - (y_top - 0.5) * w * d
+        return h if -1.0 < h < 10.0 else None
 
     def _flight_speed(self, pts, t0: float) -> float | None:
         """The ball's speed (m/s) just after the touch that started this flight.

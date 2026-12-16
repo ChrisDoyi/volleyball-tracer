@@ -19,11 +19,15 @@
     <label>Fade after touch (seconds) <input type="number" id="fadeSec" min="0.2" max="5" step="0.1" /></label>
     <label>Show legend <input type="checkbox" id="showLegend" /></label>
     <label>Show air time <input type="checkbox" id="showStats" /></label>
-    <label>Show ball speed <input type="checkbox" id="showSpeed" /></label>
+    <label>Show ball speed and set height <input type="checkbox" id="showSpeed" /></label>
+    <label>Rally summary card <input type="checkbox" id="showCard" /></label>
+    <label>Rallies only (skip time between points) <input type="checkbox" id="skipDead" /></label>
     <label>Debug: show ball detections <input type="checkbox" id="showDebug" /></label>
     <label>Helper app <input type="text" id="server" /></label>
     <button id="forget" style="margin-top:6px">Forget pre-analyzed videos</button>
     <div class="hint">
+      Keys on the video: <b>]</b> next rally, <b>[</b> previous, <b>R</b> replay last rally slowly, <b>G</b> rallies only,
+      <b>H</b> tracers on/off.<br /><br />
       Helper app is <b>ws://127.0.0.1:8765</b> when it runs on this computer. To use your PC from the Mac, start it with
       <code>--lan</code> and enter <b>ws://&lt;PC address&gt;:8765</b>.
     </div>

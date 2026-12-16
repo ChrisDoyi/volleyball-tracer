@@ -223,3 +223,37 @@ def test_speed_after_each_touch(low):
     err = [abs(measured[i] - truth[i]) / truth[i] for i in later]
     assert np.median(err) < 0.12, [(touches[i][1], measured[i], round(truth[i])) for i in later]
     assert np.mean([e < 0.3 for e in err]) >= 0.8, [(touches[i][1], measured[i], round(truth[i])) for i in later]
+
+
+def _true_peaks(rally, start):
+    """Peak height above the tape of each flight (None if it peaks at an end)."""
+    from synthetic import G_M, TAPE_Y_M
+
+    out, p0 = [], start
+    for _, p1, dur in rally:
+        vy = (p1[1] - p0[1] + 0.5 * G_M * dur * dur) / dur
+        ta = vy / G_M
+        out.append(p0[1] + vy * vy / (2 * G_M) - TAPE_Y_M if 0.1 < ta < dur - 0.1 else None)
+        p0 = p1
+    return out
+
+
+@pytest.mark.parametrize("low", [False, True])
+def test_set_height_above_the_net(low):
+    from synthetic import END_START
+
+    view = dict(cam=LOW_CAM, rally=LOW_RALLY, start=LOW_START) if low else {}
+    _, touches, _ = end_schedule(3, 60.0, **view)
+    truth = _true_peaks(LOW_RALLY if low else END_RALLY, LOW_START if low else END_START) * 3
+    tr, events = run_end(n_rallies=3, size_noise=0.05, low=low)
+    got = {}
+    for e in events:
+        if e["type"] == "height":
+            i = min(range(len(touches)), key=lambda k: abs(touches[k][0] - e["flight"]))
+            if abs(touches[i][0] - e["flight"]) < 0.15:
+                got[i] = e["m"]
+    sets = [i for i, tc in enumerate(touches) if tc[1] == "set" and truth[i] is not None]
+    measured = [i for i in sets if i in got]
+    assert len(measured) >= 0.8 * len(sets)
+    for i in measured:
+        assert abs(got[i] - truth[i]) < 0.4, (i, got[i], truth[i])

@@ -77,9 +77,27 @@ It prints `Listening on ws://127.0.0.1:8765` when ready.
   for comparing touches in the same video (this serve was faster than that
   one), not as radar-gun exact. Turn them off in the extension settings
   ("Show ball speed").
-- **Rallies:** click one to jump back to it. **Replay last rally at ½ speed**
-  rewinds to the start of the last rally and plays it in slow motion, then goes
-  back to normal speed.
+- **Set height:** once a set comes down, "2.1 m above net" appears over its
+  highest point, and the panel lists each set's height, the average, and the
+  highest set (click to watch). Measured from the ball's size like the speed;
+  only given for balls that peak near the net, where it's reliable (sets,
+  mostly). Within about 0.3 m in tests.
+- **Rally card:** when a point ends, a small card sums it up: rally number,
+  touches, length, the fastest touch and the highest set.
+- **Rallies:** click one to jump back to it, or **⇩ clip** to save it as a video
+  with the tracers drawn on (it plays the rally once while recording, then the
+  .webm file lands in your Downloads, ready to send to a teammate or coach).
+  **Replay last rally at ½ speed** rewinds to the start of the last rally and
+  plays it in slow motion, then goes back to normal speed.
+- **Rallies only** (button at the top, or the G key): skips the time between
+  points. On pre-analyzed video it jumps straight to the next serve; live, it
+  plays at double speed until the next serve is spotted, then backs up a few
+  seconds and plays the rally at normal speed.
+- **Keys** (on the video page): **]** next rally, **[** previous rally (or back
+  to the start of this one), **R** replay the last rally slowly, **G** rallies
+  only on/off, **H** tracers on/off. YouTube's own keys still work.
+- **Save all touches (CSV):** every touch with its time, rally, air time,
+  speed and set height, for a spreadsheet.
 
 ### Updating
 
@@ -196,5 +214,8 @@ python tools/synthetic.py synthetic.mp4   # makes a test video
 - [ ] Net finder for floor-level cameras and multi-court halls (ask-to-confirm for now)
 - [ ] Volleyball-trained ball model (TrackNetV3 or YOLO) on the RTX 3080
 - [x] Ball speed after each touch (from the ball's size, learned camera distance)
+- [x] Set height above the net, rally summary card, rallies-only playback,
+      keyboard shortcuts, rally clips with tracers (ideas from Balltime/Hudl,
+      SwingVision and Toptracer)
 - [ ] Court calibration (click 4 corners) for exact speeds and landing spots
 - [ ] One-click installer; Chrome Web Store

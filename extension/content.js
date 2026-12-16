@@ -31,7 +31,7 @@
   let framesDone = 0;
   let debugInfo = null; // latest detections from the helper app (debug view)
 
-  const newStore = () => ({ segments: new Map(), flights: [], rallies: [], speeds: new Map(), idOffset: 0, maxId: 0 });
+  const newStore = () => ({ segments: new Map(), flights: [], rallies: [], speeds: new Map(), heights: new Map(), idOffset: 0, maxId: 0 });
   // Live tracking is redone after every seek, so rallies and averages seen live
   // are kept here for the whole video.
   let rallyLog = [];
@@ -39,6 +39,12 @@
   let touchLog = []; // every touch this video (live), for "fastest" and the CSV export
   const SPEED_TAG_SEC = 1.6; // how long a touch's speed stays on the video
   let replay = null; // { until, rate } while a rally replays in slow motion
+  const FF_RATE = 2; // "Rallies only": playback speed between points (live tracking)
+  let ff = null; // { prevRate, endT } while fast-forwarding between points
+  let ownSeek = false; // the next seek is ours (skipping dead time), not the viewer's
+  let recording = null; // a rally clip being saved
+  let cardEl = null; // end-of-rally summary card
+  let lastDrawT = null; // video time at the previous frame (to notice rallies ending in pre-analyzed playback)
   let live = newStore();
   let cache = null; // {start, end, store}: pre-analyzed range of this video
   let analyzing = null; // {start, end, store, prevMuted, prevRate, lastSeq, done}
@@ -50,6 +56,7 @@
   let netDetect = { tries: 0, results: [], busy: false, gaveUp: false, nextAt: 0 };
   let showNetUntil = 0;
   let netAsk = null; // "Is this the net?" prompt after an automatic find
+  let skipBtn = null; // "Rallies only" toggle
   let orphaned = false;
 
   const grab = document.createElement("canvas");
@@ -74,6 +81,10 @@
     for (const [k, v] of Object.entries(changes)) settings[k] = v.newValue;
     if (settings.server !== oldServer) reconnect();
     if ("showDebug" in changes) sendConfig();
+    if ("skipDead" in changes) {
+      if (skipBtn) skipBtn.classList.toggle("vbt-on", !!settings.skipDead);
+      if (!settings.skipDead) stopFastForward();
+    }
     if (!settings.enabled) live = newStore();
     renderSide(true);
   });
@@ -196,6 +207,7 @@
 
   function applyEvents(events, store) {
     if (!store.speeds) store.speeds = new Map();
+    if (!store.heights) store.heights = new Map();
     for (const ev of events) {
       // Segment ids restart when the helper resets; keep pre-analyzed ones apart.
       const id = ev.seg != null ? ev.seg + store.idOffset : null;
@@ -209,7 +221,24 @@
           // Point over: later flights belong to the next rally.
           const list = store === live ? rallyLog : store.rallies;
           const r = [...list].reverse().find((x) => x.t <= ev.t);
-          if (r) r.closed = true;
+          if (r) {
+            r.closed = true;
+            r.endT = ev.t;
+          }
+          if (store === live) onLiveRallyEnd(r, ev.t, list);
+          break;
+        }
+        case "net_cross": {
+          const list = store === live ? rallyLog : store.rallies;
+          const r = [...list].reverse().find((x) => x.t <= ev.t);
+          if (r && !r.closed) r.cross = (r.cross || 0) + 1;
+          break;
+        }
+        case "height": {
+          // How high above the net tape this flight peaked (sets, mostly).
+          store.heights.set(ev.flight, ev.m);
+          const s = store.segments.get(id);
+          if (s) s.peak = ev.m;
           break;
         }
         case "segment_start":
@@ -223,6 +252,7 @@
             piece: ev.part,
           });
           noteRally(store === live ? rallyLog : store.rallies, ev);
+          if (store === live) onLiveFlight(ev);
           break;
         case "point": {
           const s = store.segments.get(id);
@@ -247,10 +277,11 @@
           if (s) s.end = ev.t;
           if (ev.reason === "touch" && ev.air_time != null) {
             const kmh = s ? store.speeds.get(s.flight) : undefined;
-            if (s) s.touch = { label: ev.label, air: ev.air_time, t: ev.t, kmh };
-            store.flights.push({ label: ev.label, air: ev.air_time, t: ev.t, flight: s ? s.flight : undefined, kmh });
+            const peak = s ? store.heights.get(s.flight) : undefined;
+            if (s) s.touch = { label: ev.label, air: ev.air_time, t: ev.t, kmh, peak };
+            store.flights.push({ label: ev.label, air: ev.air_time, t: ev.t, flight: s ? s.flight : undefined, kmh, peak });
             if (store === live) {
-              const k = statsLog[ev.label] || (statsLog[ev.label] = { n: 0, sum: 0, vn: 0, vsum: 0, seen: new Set() });
+              const k = statsLog[ev.label] || (statsLog[ev.label] = { n: 0, sum: 0, vn: 0, vsum: 0, hn: 0, hsum: 0, seen: new Set() });
               const key = ev.t.toFixed(1); // the same touch tracked again after a seek counts once
               if (!k.seen.has(key)) {
                 k.seen.add(key);
@@ -260,7 +291,11 @@
                   k.vn++;
                   k.vsum += kmh;
                 }
-                touchLog.push({ label: ev.label, air: ev.air_time, t: ev.t, flight: s ? s.flight : ev.t - ev.air_time, kmh });
+                if (peak != null) {
+                  k.hn++;
+                  k.hsum += peak;
+                }
+                touchLog.push({ label: ev.label, air: ev.air_time, t: ev.t, flight: s ? s.flight : ev.t - ev.air_time, kmh, peak });
               }
             }
             if (store === live) {
@@ -293,6 +328,10 @@
               if (s.touch.kmh != null) {
                 st.vn--;
                 st.vsum -= s.touch.kmh;
+              }
+              if (s.touch.peak != null) {
+                st.hn--;
+                st.hsum -= s.touch.peak;
               }
             }
           }
@@ -377,8 +416,16 @@
       netDetect = { tries: 0, results: [], busy: false, gaveUp: false, nextAt: 0, forced: true };
       flashStatus("Looking for the net…", 4000);
     });
-    hud.append(statusEl, netBtn, autoBtn, lenSel, preBtn);
+    skipBtn = el("button", "vbt-btn", "Rallies only");
+    skipBtn.title = "Skip the time between points (G). Fast-forwards until the next serve; instant when pre-analyzed.";
+    skipBtn.classList.toggle("vbt-on", !!settings.skipDead);
+    skipBtn.addEventListener("click", (e) => {
+      e.stopPropagation();
+      setSkipDead(!settings.skipDead);
+    });
+    hud.append(statusEl, netBtn, autoBtn, skipBtn, lenSel, preBtn);
     container.appendChild(hud);
+    window.addEventListener("keydown", onKey, true);
 
     // After an automatic find: is the line really on the top of the net?
     netAsk = el("div", "vbt-ask");
@@ -415,8 +462,14 @@
     if (picking) stopPicking();
     video.removeEventListener("seeking", onSeek);
     video.removeEventListener("loadedmetadata", onNewMedia);
-    for (const n of [canvas, hud, side, cover, netAsk]) n && n.remove();
-    video = canvas = ctx = hud = side = statusEl = cover = netAsk = null;
+    window.removeEventListener("keydown", onKey, true);
+    if (recording) {
+      recording.rec.stop();
+      recording = null;
+    }
+    ff = null;
+    for (const n of [canvas, hud, side, cover, netAsk, cardEl]) n && n.remove();
+    video = canvas = ctx = hud = side = statusEl = cover = netAsk = cardEl = skipBtn = null;
     live = newStore();
     rallyLog = [];
     statsLog = {};
@@ -426,6 +479,9 @@
 
   function onSeek() {
     if (analyzing) return;
+    if (ownSeek) ownSeek = false;
+    else if (ff && !recording) stopFastForward(); // the viewer took over
+    lastDrawT = null;
     live = newStore();
     lastCaptureMode = null; // the next live frame resets the tracker
     renderSide(true);
@@ -805,7 +861,7 @@
     for (const [id, s] of c.store.segments) {
       const flat = [];
       for (const p of s.pts) flat.push(+p.t.toFixed(3), +p.x.toFixed(4), +p.y.toFixed(4));
-      segs.push([id, s.label, s.end, flat, s.flight, s.piece ?? null, s.kmh ?? null]);
+      segs.push([id, s.label, s.end, flat, s.flight, s.piece ?? null, s.kmh ?? null, s.peak ?? null]);
     }
     return { v: 1, start: c.start, end: c.end, segs, flights: c.store.flights };
   }
@@ -813,11 +869,12 @@
   function deserializeCache(d) {
     if (!d || d.v !== 1) return null;
     const store = newStore();
-    for (const [id, label, end, flat, flight, piece, kmh] of d.segs) {
+    for (const [id, label, end, flat, flight, piece, kmh, peak] of d.segs) {
       const pts = [];
       for (let i = 0; i + 2 < flat.length; i += 3) pts.push({ t: flat[i], x: flat[i + 1], y: flat[i + 2] });
-      store.segments.set(id, { label, end, pts, flight: flight ?? id, piece: piece ?? undefined, kmh: kmh ?? undefined });
+      store.segments.set(id, { label, end, pts, flight: flight ?? id, piece: piece ?? undefined, kmh: kmh ?? undefined, peak: peak ?? undefined });
       if (kmh != null) store.speeds.set(flight ?? id, kmh);
+      if (peak != null) store.heights.set(flight ?? id, peak);
     }
     store.flights = d.flights || [];
     // Rallies: flights that start with a serve, in time order.
@@ -957,6 +1014,8 @@
     requestAnimationFrame(draw);
     if (!video || !canvas) return;
     checkReplay();
+    checkRecording();
+    if (settings.skipDead && !analyzing && !recording && !replay && !video.paused && inCache(video.currentTime)) skipCachedDeadTime();
     const r = contentRect();
     const dpr = window.devicePixelRatio || 1;
     const W = Math.round(r.width * dpr);
@@ -1048,7 +1107,12 @@
       ctx.stroke();
     }
     ctx.globalAlpha = 1;
-    if (settings.showSpeed) drawSpeedTags(store, now, W, H, dpr, r.height, hiddenTypes);
+    if (settings.showSpeed) {
+      drawSpeedTags(store, now, W, H, dpr, r.height, hiddenTypes);
+      drawPeakTags(store, now, W, H, dpr, r.height, hiddenTypes);
+    }
+    if (store !== live) cachedRallyEvents(now);
+    lastDrawT = now;
 
     const showNet = picking || performance.now() < showNetUntil;
     if (showNet && (net || (picking && picking.length))) {
@@ -1203,6 +1267,246 @@
     ctx.globalAlpha = 1;
   }
 
+  // "2.1 m above net" over the top of a set, shown once the set has landed.
+  function drawPeakTags(store, now, W, H, dpr, cssH, hiddenTypes) {
+    const size = Math.max(11, Math.round(13 * (cssH / 720))) * dpr;
+    ctx.font = `600 ${size}px system-ui, -apple-system, Segoe UI, Roboto, sans-serif`;
+    ctx.textBaseline = "bottom";
+    ctx.textAlign = "center";
+    ctx.lineJoin = "round";
+    ctx.lineWidth = Math.max(2, size / 5);
+    for (const s of store.segments.values()) {
+      if (s.peak == null || s.peak < 0 || s.label !== "set" || s.end == null || !s.pts.length) continue;
+      if (hiddenTypes.includes(s.label)) continue;
+      const age = now - s.end;
+      if (age < 0 || age > SPEED_TAG_SEC) continue;
+      const a = Math.min(1, age / 0.1, (SPEED_TAG_SEC - age) / 0.4);
+      let top = s.pts[0];
+      for (const p of s.pts) if (p.y < top.y) top = p;
+      const text = `${s.peak.toFixed(1)} m above net`;
+      ctx.globalAlpha = a;
+      ctx.strokeStyle = "rgba(0,0,0,0.75)";
+      ctx.strokeText(text, top.x * W, top.y * H - 10 * dpr);
+      ctx.fillStyle = VBT_COLORS.set;
+      ctx.fillText(text, top.x * W, top.y * H - 10 * dpr);
+    }
+    ctx.globalAlpha = 1;
+    ctx.textAlign = "start";
+  }
+
+  // When did this rally's last flight end? (pre-analyzed rallies carry no rally_end)
+  function rallyEnd(store, r, list) {
+    if (r.endT != null) return r.endT;
+    const next = list.find((x) => x.t > r.t + 0.5);
+    let end = r.end;
+    for (const sg of store.segments.values()) {
+      if (sg.flight >= r.t - 0.05 && (!next || sg.flight < next.t - 0.05) && sg.end != null) end = Math.max(end, sg.end);
+    }
+    if (r.closed || next || (cache && store === cache.store)) r.endT = end;
+    return end;
+  }
+
+  function touchesIn(list, t0, t1) {
+    return list.filter((f) => {
+      const st = f.flight ?? f.t - f.air;
+      return st >= t0 - 0.05 && st <= t1 + 0.05;
+    });
+  }
+
+  // ------------------------------------------------- end-of-rally summary
+  function showRallyCard(r, list, endT, touchList) {
+    if (!settings.showCard || !container || analyzing || recording) return;
+    const n = list.indexOf(r) + 1;
+    const ts = touchesIn(touchList, r.t, endT);
+    let fastest = null;
+    let highest = null;
+    for (const f of ts) {
+      if (f.kmh != null && (!fastest || f.kmh > fastest.kmh)) fastest = f;
+      if (f.label === "set" && f.peak != null && (!highest || f.peak > highest.peak)) highest = f;
+    }
+    const dur = Math.max(0, endT - r.t);
+    const line1 = [`Rally ${n}`, `${r.touches} touch${r.touches === 1 ? "" : "es"}`, `${dur.toFixed(1)} s`];
+    const line2 = [];
+    if (fastest && settings.showSpeed) line2.push(`fastest: ${fastest.label} ${fastest.kmh} km/h`);
+    if (highest && settings.showSpeed) line2.push(`highest set: ${highest.peak.toFixed(1)} m`);
+    if (!cardEl) {
+      cardEl = el("div", "vbt-card");
+      container.appendChild(cardEl);
+    }
+    cardEl.textContent = "";
+    cardEl.append(el("div", "c1", line1.join(" · ")));
+    if (line2.length) cardEl.append(el("div", "c2", line2.join(" · ")));
+    cardEl.classList.add("vbt-show");
+    clearTimeout(cardEl._t);
+    cardEl._t = setTimeout(() => cardEl && cardEl.classList.remove("vbt-show"), 4500);
+  }
+
+  // Pre-analyzed playback: show the card as each rally ends.
+  function cachedRallyEvents(now) {
+    if (lastDrawT == null || now < lastDrawT || now - lastDrawT > 0.5 || video.paused) return;
+    const list = cache.store.rallies;
+    for (const r of list) {
+      if (r.t > now) break;
+      const end = rallyEnd(cache.store, r, list) + 0.6;
+      if (lastDrawT < end && end <= now) showRallyCard(r, list, end - 0.6, cache.store.flights);
+    }
+  }
+
+  // ------------------------------------------- rallies only (skip dead time)
+  function onLiveRallyEnd(r, t, list) {
+    if (r) setTimeout(() => showRallyCard(r, list, t, touchLog), 0);
+    if (!settings.skipDead || !video || video.paused || analyzing || recording || replay || ff) return;
+    if (inCache(video.currentTime)) return;
+    ff = { prevRate: video.playbackRate || 1, endT: t };
+    video.playbackRate = FF_RATE;
+    flashStatus(`Between points: ×${FF_RATE} until the next serve`, 3000);
+  }
+
+  function onLiveFlight(ev) {
+    if (!ff || !video) return;
+    const start = ev.flight ?? ev.t;
+    if (start < ff.endT + 0.3) return;
+    // Next rally found: back up to just before it and play it at normal speed.
+    const target = Math.max(ff.endT + 0.3, start - 3);
+    stopFastForward();
+    if (video.currentTime - target > 0.5) {
+      ownSeek = true;
+      video.currentTime = target;
+    }
+    flashStatus("Next rally", 1500);
+  }
+
+  function stopFastForward() {
+    if (!ff) return;
+    if (video) video.playbackRate = ff.prevRate;
+    ff = null;
+  }
+
+  function skipCachedDeadTime() {
+    const now = video.currentTime;
+    const list = cache.store.rallies;
+    if (!list.length) return;
+    for (const r of list) {
+      if (now >= r.t - 2.5 && now <= rallyEnd(cache.store, r, list) + 1.5) return; // in a rally
+    }
+    const next = list.find((r) => r.t - 2 > now);
+    let target = null;
+    if (next && inCache(next.t)) target = next.t - 2;
+    else if (!next && cache.end - now > 3 && video.duration && video.duration - cache.end > 2) target = cache.end;
+    if (target == null || target - now < 1) return;
+    ownSeek = true;
+    video.currentTime = target;
+  }
+
+  function setSkipDead(on) {
+    settings.skipDead = on;
+    chrome.storage.sync.set({ skipDead: on });
+    if (!on) stopFastForward();
+    if (skipBtn) skipBtn.classList.toggle("vbt-on", on);
+    flashStatus(on ? "Rallies only: skipping the time between points" : "Rallies only: off", 2500);
+  }
+
+  // ------------------------------------------------------ keyboard shortcuts
+  // ] next rally, [ previous rally, R replay last rally slowly, G rallies only,
+  // H tracers on/off. (YouTube's own keys are left alone.)
+  function onKey(e) {
+    if (!video || picking || e.ctrlKey || e.metaKey || e.altKey) return;
+    const t = e.target;
+    if (t && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName))) return;
+    const k = e.key;
+    if (!["[", "]", "r", "R", "g", "G", "h", "H"].includes(k)) return;
+    e.stopPropagation();
+    e.preventDefault();
+    const now = video.currentTime;
+    const list = inCache(now) ? cache.store.rallies : rallyLog;
+    if (k === "]") {
+      const next = list.find((r) => r.t > now + 1.6);
+      if (next) seekTo(next.t - 1.5);
+      else flashStatus(inCache(now) ? "That was the last rally" : "No later rally yet: press G to fast-forward to it", 2500);
+    } else if (k === "[") {
+      const prev = list.filter((r) => r.t < now - 2.5);
+      if (prev.length) seekTo(prev[prev.length - 1].t - 1.5);
+      else flashStatus("No earlier rally", 2000);
+    } else if (k === "r" || k === "R") {
+      const done = list.filter((r) => r.t <= now);
+      if (done.length) replayRally(done[done.length - 1], list);
+    } else if (k === "g" || k === "G") {
+      setSkipDead(!settings.skipDead);
+    } else if (k === "h" || k === "H") {
+      settings.enabled = !settings.enabled;
+      chrome.storage.sync.set({ enabled: settings.enabled });
+      flashStatus(settings.enabled ? "Tracers on" : "Tracers off", 1500);
+    }
+  }
+
+  // ------------------------------------------------------- save rally clips
+  // Plays the rally and records the picture with the tracers drawn on it.
+  async function saveClip(r, list) {
+    if (recording || !video || analyzing) return;
+    const store = inCache(r.t) ? cache.store : live;
+    const end = rallyEnd(store, r, list);
+    const from = Math.max(0, r.t - 1.5);
+    const until = Math.min(end + 2, r.t + 90);
+    const w = Math.min(1280, video.videoWidth || 1280);
+    const h = Math.round((w * (video.videoHeight || 720)) / (video.videoWidth || 1280));
+    const rc = document.createElement("canvas");
+    rc.width = w;
+    rc.height = h;
+    const type = ["video/webm;codecs=vp9", "video/webm;codecs=vp8", "video/webm"].find((m) => MediaRecorder.isTypeSupported(m));
+    let rec;
+    try {
+      rec = new MediaRecorder(rc.captureStream(30), { mimeType: type, videoBitsPerSecond: 6e6 });
+    } catch (err) {
+      flashStatus("This browser can't record clips", 3000);
+      return;
+    }
+    stopFastForward();
+    if (replay) video.playbackRate = replay.rate;
+    replay = null;
+    const chunks = [];
+    rec.ondataavailable = (e) => e.data.size && chunks.push(e.data);
+    recording = { rec, rc, rctx: rc.getContext("2d"), until, from, prevRate: video.playbackRate || 1, started: false };
+    rec.onstop = () => {
+      const blob = new Blob(chunks, { type: "video/webm" });
+      const a = document.createElement("a");
+      a.href = URL.createObjectURL(blob);
+      a.download = `volleyball-rally-${videoKey()}-${fmtTime(r.t).replace(":", "m")}s.webm`;
+      document.body.appendChild(a);
+      a.click();
+      setTimeout(() => {
+        URL.revokeObjectURL(a.href);
+        a.remove();
+      }, 2000);
+      flashStatus("Clip saved to your Downloads", 3000);
+    };
+    video.pause();
+    video.playbackRate = 1;
+    video.currentTime = from;
+    await new Promise((res) => video.addEventListener("seeked", res, { once: true }));
+    rec.start(250);
+    recording.started = true;
+    hud.classList.add("vbt-attn");
+    statusEl.textContent = "● Recording rally clip…";
+    video.play().catch(() => {});
+  }
+
+  function checkRecording() {
+    const R = recording;
+    if (!R || !R.started) return;
+    const done = video.currentTime >= R.until || video.ended || (video.paused && video.currentTime > R.from + 0.5);
+    if (!done) {
+      R.rctx.drawImage(video, 0, 0, R.rc.width, R.rc.height);
+      if (canvas && canvas.width) R.rctx.drawImage(canvas, 0, 0, R.rc.width, R.rc.height);
+      return;
+    }
+    recording = null;
+    R.rec.stop();
+    video.pause();
+    video.playbackRate = R.prevRate;
+    hud.classList.remove("vbt-attn");
+    setStatus();
+  }
+
   function renderSide() {
     if (!side) return;
     lastSideRender = performance.now();
@@ -1248,14 +1552,18 @@
     if (!settings.showStats) return;
     const fl = currentFlights();
     const sp = (kmh) => (settings.showSpeed && kmh != null ? ` · ${kmh} km/h` : "");
+    const pk = (label, m) => (settings.showSpeed && label === "set" && m != null ? ` · ${m.toFixed(1)} m` : "");
     if (fl.length) {
       side.appendChild(el("h4", null, settings.showSpeed ? "Last touches (air time · speed)" : "Air time"));
-      for (const f of fl) side.appendChild(row(f.label, f.air.toFixed(2) + " s" + sp(f.kmh)));
+      for (const f of fl) side.appendChild(row(f.label, f.air.toFixed(2) + " s" + sp(f.kmh) + pk(f.label, f.peak)));
     }
     const avgs = currentAverages().filter((a) => a.n >= 2);
     if (avgs.length) {
       side.appendChild(el("h4", null, "Averages"));
-      for (const a of avgs) side.appendChild(row(a.label, `${(a.sum / a.n).toFixed(2)} s${sp(a.vn ? Math.round(a.vsum / a.vn) : null)} ×${a.n}`));
+      for (const a of avgs)
+        side.appendChild(
+          row(a.label, `${(a.sum / a.n).toFixed(2)} s${sp(a.vn ? Math.round(a.vsum / a.vn) : null)}${pk(a.label, a.hn ? a.hsum / a.hn : null)} ×${a.n}`)
+        );
     }
     const touches = currentTouches();
     if (settings.showSpeed) {
@@ -1265,11 +1573,19 @@
         for (const f of touches) if (f.label === label && f.kmh != null && (!top || f.kmh > top.kmh)) top = f;
         if (top) best.push(top);
       }
-      if (best.length) {
-        side.appendChild(el("h4", null, "Fastest (click to watch)"));
+      let high = null;
+      for (const f of touches) if (f.label === "set" && f.peak != null && (!high || f.peak > high.peak)) high = f;
+      if (best.length || high) {
+        side.appendChild(el("h4", null, "Best (click to watch)"));
         for (const f of best) {
           const start = f.flight ?? f.t - f.air;
           side.appendChild(clickable(row(f.label, `${f.kmh} km/h · ${fmtTime(start)}`), () => seekTo(start - 1.5), `Watch this ${f.label}`));
+        }
+        if (high) {
+          const start = high.flight ?? high.t - high.air;
+          side.appendChild(
+            clickable(row("set", `${high.peak.toFixed(1)} m above net · ${fmtTime(start)}`), () => seekTo(start - 1.5), "Watch the highest set")
+          );
         }
       }
     }
@@ -1280,6 +1596,15 @@
       for (const r of rallies.slice(-5).reverse()) {
         const line = el("div", "row");
         line.append(el("span", "play", "▶"), document.createTextNode(`${fmtTime(r.t)} · ${r.touches} touch${r.touches === 1 ? "" : "es"}`));
+        const save = el("span", "clip", "⇩ clip");
+        save.title = "Save this rally as a video with the tracers (plays it once while recording)";
+        for (const type of ["pointerdown", "mousedown", "dblclick"]) save.addEventListener(type, (e) => e.stopPropagation());
+        save.addEventListener("click", (e) => {
+          e.stopPropagation();
+          e.preventDefault();
+          saveClip(r, all);
+        });
+        line.appendChild(save);
         side.appendChild(clickable(line, () => seekTo(r.t - 1.5), "Watch this rally"));
       }
       const last = rallies[rallies.length - 1];
@@ -1288,8 +1613,9 @@
     }
     if (touches.length) {
       const exp = el("div", "row replay", "⇩ Save all touches (CSV)");
-      side.appendChild(clickable(exp, () => exportTouches(touches), "Download every touch with its time, rally, air time and speed"));
+      side.appendChild(clickable(exp, () => exportTouches(touches), "Download every touch with its time, rally, air time, speed and set height"));
     }
+    side.appendChild(el("div", "keys", "Keys: [ ] rallies · R replay · G rallies only · H hide"));
   }
 
   function currentTouches() {
@@ -1303,14 +1629,14 @@
   // A spreadsheet of the touches so far: open it in Excel or Google Sheets.
   function exportTouches(touches) {
     const rallies = currentRallies();
-    const lines = ["video_time_s,clock,rally,touch,air_time_s,speed_kmh"];
+    const lines = ["video_time_s,clock,rally,touch,air_time_s,speed_kmh,peak_above_net_m"];
     for (const f of [...touches].sort((a, b) => a.t - b.t)) {
       const start = f.flight ?? f.t - f.air;
       let rally = 0;
       rallies.forEach((r, i) => {
         if (r.t <= start + 0.05) rally = i + 1;
       });
-      lines.push([start.toFixed(2), fmtTime(start), rally || "", f.label, f.air.toFixed(2), f.kmh ?? ""].join(","));
+      lines.push([start.toFixed(2), fmtTime(start), rally || "", f.label, f.air.toFixed(2), f.kmh ?? "", f.peak ?? ""].join(","));
     }
     const blob = new Blob([lines.join("\n") + "\n"], { type: "text/csv" });
     const a = document.createElement("a");
@@ -1331,19 +1657,23 @@
       const by = {};
       for (const f of cache.store.flights) {
         if (f.t > now) continue;
-        const k = by[f.label] || (by[f.label] = { label: f.label, n: 0, sum: 0, vn: 0, vsum: 0 });
+        const k = by[f.label] || (by[f.label] = { label: f.label, n: 0, sum: 0, vn: 0, vsum: 0, hn: 0, hsum: 0 });
         k.n++;
         k.sum += f.air;
         if (f.kmh != null) {
           k.vn++;
           k.vsum += f.kmh;
         }
+        if (f.peak != null) {
+          k.hn++;
+          k.hsum += f.peak;
+        }
       }
       return Object.values(by);
     }
     return Object.entries(statsLog)
       .filter(([, k]) => k.n > 0)
-      .map(([label, k]) => ({ label, n: k.n, sum: k.sum, vn: k.vn || 0, vsum: k.vsum || 0 }));
+      .map(([label, k]) => ({ label, n: k.n, sum: k.sum, vn: k.vn || 0, vsum: k.vsum || 0, hn: k.hn || 0, hsum: k.hsum || 0 }));
   }
 
   // ------------------------------------------------------------------- boot

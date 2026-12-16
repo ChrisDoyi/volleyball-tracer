@@ -1,0 +1,99 @@
+# Volleyball Tracer
+
+Draws thin ball-path tracers over volleyball videos on YouTube while you watch,
+coloured by touch type (serve, receive, set, attack, block, dig, free ball),
+fading after the next contact or net crossing. Shows air time per touch.
+
+It has two parts:
+
+- **Chrome extension** (`extension/`): sits on top of the YouTube player, sends
+  video frames to the helper app, and draws the tracers it gets back.
+- **Helper app** (`companion/`): a small Python program that finds the ball in
+  each frame, follows its path, spots touches and net crossings, and labels
+  each touch. Nothing leaves your computer.
+
+> Status: first prototype. Tracking and labels are tuned on synthetic test
+> rallies; accuracy on real matches still needs testing and tuning.
+
+## Setup
+
+### 1. Helper app
+
+You need Python 3.10 or newer ([python.org](https://www.python.org/downloads/)).
+
+- **Windows PC:** double-click `companion/start_helper_windows.bat`.
+- **Mac:** double-click `companion/start_helper_mac.command` (first time:
+  right-click > Open).
+
+The first run installs what it needs. Leave the window open while watching.
+It prints `Listening on ws://127.0.0.1:8765` when ready.
+
+### 2. Chrome extension
+
+1. Open `chrome://extensions` in Chrome.
+2. Turn on **Developer mode** (top right).
+3. Click **Load unpacked** and pick the `extension` folder.
+4. Pin "Volleyball Tracer" from the puzzle-piece menu to get to its settings.
+
+### 3. Watch
+
+1. Open a match on YouTube. A small pill at the top right of the player should
+   say **Tracing**. If it says "Helper app not running", start step 1.
+2. Click **Set net** and click the two ends of the net on the video (top and
+   bottom of the net tape and post for a side view). This is saved per video
+   and makes touch labels much better: it lets the tracer count touches per
+   side and fade tracers when the ball crosses.
+3. Play. Tracers fade after the next touch or net crossing. Fade time and line
+   width are in the extension's settings.
+
+### Using the PC from the Mac
+
+Run the helper on the PC with `start_helper_windows.bat --lan`, find the PC's
+local IP address, and in the extension settings on the Mac set Helper app to
+`ws://<PC address>:8765`.
+
+## How it works
+
+1. **Ball detection.** Default: a motion detector that finds small, roundish
+   moving blobs (works for fixed cameras, no AI model needed). Optional: a YOLO
+   model (`--model path/to/model.pt`, needs `pip install ultralytics`); a model
+   trained on volleyballs is the next big accuracy step.
+2. **Tracking.** Keeps the candidate that fits a smooth flight path, fills
+   small gaps, and ignores false detections (heads, shoes) that don't move like
+   a ball.
+3. **Touches.** A touch is when the ball suddenly leaves its fitted flight
+   path and starts a new smooth path. Net crossings come from the net line.
+4. **Labels.** Rally order: first flight is the serve; after a crossing,
+   touches 1/2/3 on a side are receive or dig / set / attack. A touch right
+   after a crossing near the net is a block; a set that goes over is an attack
+   (dump), a first touch that goes over is a free ball. Without a net line the
+   usual order (serve, receive, set, attack, dig, ...) is assumed.
+
+## Testing without the browser
+
+Draw tracers onto a video file and print touches and air times:
+
+```
+cd companion
+python -m vbtracer.process_video match.mp4 out.mp4 --net 0.5,0.3,0.5,0.9
+```
+
+`--net` is the net line as fractions of the frame (x1,y1,x2,y2).
+
+Run the tests (synthetic rallies, no footage needed):
+
+```
+cd companion
+pip install pytest
+python -m pytest tests
+python tools/synthetic.py synthetic.mp4   # makes a test video
+```
+
+## Roadmap
+
+- [x] Extension overlay + helper app, live tracers on YouTube
+- [x] Touch detection, net crossing, rule-based touch colours, air time
+- [ ] Tune on real indoor fixed-camera matches
+- [ ] Volleyball-trained ball model (TrackNetV3 or YOLO) on the RTX 3080
+- [ ] Court calibration (click 4 corners) for set and spike speed
+- [ ] One-click installer; Chrome Web Store

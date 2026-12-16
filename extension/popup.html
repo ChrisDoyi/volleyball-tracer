@@ -1,0 +1,29 @@
+<!doctype html>
+<html>
+  <head>
+    <meta charset="utf-8" />
+    <style>
+      body { font: 13px system-ui, -apple-system, Segoe UI, Roboto, sans-serif; width: 260px; margin: 12px; color: #222; }
+      h1 { font-size: 15px; margin: 0 0 10px; }
+      label { display: flex; justify-content: space-between; align-items: center; margin: 8px 0; gap: 8px; }
+      input[type="text"] { width: 150px; }
+      input[type="number"] { width: 60px; }
+      .hint { color: #666; font-size: 11px; margin-top: 10px; line-height: 1.4; }
+    </style>
+  </head>
+  <body>
+    <h1>Volleyball Tracer</h1>
+    <label>Tracers on <input type="checkbox" id="enabled" /></label>
+    <label>Line width <input type="number" id="lineWidth" min="1" max="10" step="0.5" /></label>
+    <label>Fade (seconds) <input type="number" id="fadeSec" min="0.2" max="5" step="0.1" /></label>
+    <label>Show legend <input type="checkbox" id="showLegend" /></label>
+    <label>Show air time <input type="checkbox" id="showStats" /></label>
+    <label>Helper app <input type="text" id="server" /></label>
+    <div class="hint">
+      Helper app is <b>ws://localhost:8765</b> when it runs on this computer. To use your PC from the Mac, start it with
+      <code>--lan</code> and enter <b>ws://&lt;PC address&gt;:8765</b>.
+    </div>
+    <script src="colors.js"></script>
+    <script src="popup.js"></script>
+  </body>
+</html>

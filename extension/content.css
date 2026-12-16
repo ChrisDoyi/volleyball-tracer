@@ -1,0 +1,93 @@
+.vbt-canvas {
+  position: absolute;
+  pointer-events: none;
+  z-index: 30;
+}
+.vbt-canvas.vbt-picking {
+  pointer-events: auto;
+  cursor: crosshair;
+}
+.vbt-hud {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  z-index: 60;
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  font: 12px/1.2 system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
+  color: #fff;
+  opacity: 0.35;
+  transition: opacity 0.2s;
+}
+.html5-video-player:hover .vbt-hud,
+.vbt-hud.vbt-attn {
+  opacity: 1;
+}
+.vbt-pill {
+  background: rgba(0, 0, 0, 0.6);
+  border-radius: 12px;
+  padding: 4px 9px;
+  white-space: nowrap;
+}
+.vbt-dot {
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  margin-right: 6px;
+  background: #888;
+}
+.vbt-dot.ok {
+  background: #06d6a0;
+}
+.vbt-dot.bad {
+  background: #ef476f;
+}
+.vbt-btn {
+  background: rgba(0, 0, 0, 0.6);
+  color: #fff;
+  border: 1px solid rgba(255, 255, 255, 0.3);
+  border-radius: 12px;
+  padding: 4px 9px;
+  cursor: pointer;
+  font: inherit;
+}
+.vbt-btn:hover {
+  background: rgba(255, 255, 255, 0.2);
+}
+.vbt-side {
+  position: absolute;
+  top: 44px;
+  left: 8px;
+  z-index: 60;
+  font: 12px/1.45 system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
+  color: #fff;
+  background: rgba(0, 0, 0, 0.5);
+  border-radius: 8px;
+  padding: 6px 9px;
+  pointer-events: none;
+}
+.vbt-side .row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.vbt-side .sw {
+  width: 16px;
+  height: 3px;
+  border-radius: 2px;
+}
+.vbt-side .val {
+  margin-left: auto;
+  padding-left: 10px;
+  font-variant-numeric: tabular-nums;
+}
+.vbt-side h4 {
+  margin: 4px 0 2px;
+  font-size: 11px;
+  font-weight: 600;
+  opacity: 0.7;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}

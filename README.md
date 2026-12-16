@@ -46,6 +46,14 @@ It prints `Listening on ws://127.0.0.1:8765` when ready.
 3. Play. Tracers fade after the next touch or net crossing. Fade time and line
    width are in the extension's settings.
 
+### Slower computer? Pre-analyze
+
+Pick a length next to **Pre-analyze** on the player (next 1, 3 or 10 minutes,
+or the rest of the video) and click it. The video is scanned ahead behind a
+progress screen, as fast as your computer keeps up, then plays from where you
+started with the tracers already worked out. Results are saved per video, so
+rewatching that part needs no waiting. Setting a new net clears them.
+
 ### Using the PC from the Mac
 
 Run the helper on the PC with `start_helper_windows.bat --lan`, find the PC's
@@ -93,6 +101,7 @@ python tools/synthetic.py synthetic.mp4   # makes a test video
 
 - [x] Extension overlay + helper app, live tracers on YouTube
 - [x] Touch detection, net crossing, rule-based touch colours, air time
+- [x] Pre-analyze mode for slower computers, saved per video
 - [ ] Tune on real indoor fixed-camera matches
 - [ ] Volleyball-trained ball model (TrackNetV3 or YOLO) on the RTX 3080
 - [ ] Court calibration (click 4 corners) for set and spike speed

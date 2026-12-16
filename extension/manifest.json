@@ -3,7 +3,7 @@
   "name": "Volleyball Tracer",
   "version": "0.1.0",
   "description": "Draws ball-path tracers over volleyball videos on YouTube, coloured by touch type.",
-  "permissions": ["storage"],
+  "permissions": ["storage", "unlimitedStorage"],
   "host_permissions": ["http://localhost/*", "http://127.0.0.1/*"],
   "background": { "service_worker": "background.js" },
   "content_scripts": [

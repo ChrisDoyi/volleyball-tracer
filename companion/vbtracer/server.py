@@ -1,0 +1,108 @@
+"""Companion app: receives video frames from the browser extension, finds the
+ball, and sends back tracer events.
+
+Run:  python -m vbtracer.server            (localhost only)
+      python -m vbtracer.server --lan      (let another computer on your network connect)
+"""
+
+from __future__ import annotations
+
+import argparse
+import asyncio
+import base64
+import json
+import logging
+import time
+
+import cv2
+import numpy as np
+import websockets
+
+from .detectors import make_detector
+from .tracker import Tracker, TrackerConfig
+
+log = logging.getLogger("vbtracer")
+
+
+class Session:
+    def __init__(self, detector_factory):
+        self.detector = detector_factory()
+        self.tracker = Tracker(TrackerConfig())
+
+    def configure(self, msg: dict):
+        if "aspect" in msg and msg["aspect"]:
+            self.tracker.cfg.aspect = float(msg["aspect"])
+        if "net" in msg:
+            self.tracker.set_net(msg["net"])
+
+    def reset(self):
+        self.tracker.reset()
+        if hasattr(self.detector, "reset"):
+            self.detector.reset()
+
+    def process(self, t: float, jpeg: bytes) -> list[dict]:
+        frame = cv2.imdecode(np.frombuffer(jpeg, np.uint8), cv2.IMREAD_COLOR)
+        if frame is None:
+            return []
+        h, w = frame.shape[:2]
+        if abs(self.tracker.cfg.aspect - w / h) > 1e-3:
+            self.tracker.cfg.aspect = w / h
+        return self.tracker.update(t, self.detector(frame))
+
+
+async def handler(ws, detector_factory, capture_width):
+    log.info("Overlay connected from %s", ws.remote_address)
+    session = Session(detector_factory)
+    await ws.send(json.dumps({"type": "hello", "capture_width": capture_width, "version": 1}))
+    async for raw in ws:
+        try:
+            msg = json.loads(raw)
+        except (TypeError, ValueError):
+            continue
+        typ = msg.get("type")
+        if typ == "frame":
+            start = time.perf_counter()
+            jpeg = base64.b64decode(msg["jpeg"].split(",", 1)[-1])
+            events = await asyncio.to_thread(session.process, float(msg["t"]), jpeg)
+            ms = (time.perf_counter() - start) * 1000
+            await ws.send(json.dumps({"type": "result", "seq": msg.get("seq"), "t": msg["t"], "ms": round(ms, 1), "events": events}))
+        elif typ == "reset":
+            session.reset()
+        elif typ == "config":
+            session.configure(msg)
+    log.info("Overlay disconnected")
+
+
+async def main_async(args):
+    def factory():
+        return make_detector(args.detector, args.model, args.device)
+
+    # Load once up front so model errors show at startup, not on first frame.
+    det = factory()
+    log.info("Detector: %s", type(det).__name__)
+    host = "0.0.0.0" if args.lan else "127.0.0.1"
+    async with websockets.serve(
+        lambda ws: handler(ws, factory, args.capture_width), host, args.port, max_size=8 * 1024 * 1024
+    ):
+        log.info("Listening on ws://%s:%d  (Ctrl+C to stop)", host, args.port)
+        await asyncio.Future()
+
+
+def main():
+    p = argparse.ArgumentParser(description="Volleyball tracer companion app")
+    p.add_argument("--port", type=int, default=8765)
+    p.add_argument("--lan", action="store_true", help="accept connections from other computers on your network")
+    p.add_argument("--detector", default="auto", choices=["auto", "yolo", "motion"])
+    p.add_argument("--model", default=None, help="path to a YOLO model (.pt) trained on volleyballs")
+    p.add_argument("--device", default=None, help="cuda, mps or cpu (default: best available)")
+    p.add_argument("--capture-width", type=int, default=640, help="width of frames the extension sends")
+    args = p.parse_args()
+    logging.basicConfig(level=logging.INFO, format="%(asctime)s %(message)s")
+    try:
+        asyncio.run(main_async(args))
+    except KeyboardInterrupt:
+        pass
+
+
+if __name__ == "__main__":
+    main()

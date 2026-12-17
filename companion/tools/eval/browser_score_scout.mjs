@@ -66,6 +66,11 @@ try {
 
   await wait("Near 0 · Far 0");
   await page.waitForFunction(() => document.querySelector(".vbt-pill")?.textContent.includes("Between points"));
+  const timing = await page.waitForFunction(() => {
+    const status = document.querySelector(".vbt-pill")?.textContent || "";
+    return /Skipped \d+ s · frames every \d+\.\d s/.test(status) ? status : false;
+  });
+  console.log("First automatic skip status:", await timing.jsonValue());
   await wait("Near 0 · Far 1");
   console.log("After automatic skip 1: Near 0 · Far 1");
   await wait("Near 1 · Far 1");

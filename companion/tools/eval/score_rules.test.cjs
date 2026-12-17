@@ -73,3 +73,18 @@ test("a serve with no side asks who won, and , or . (adjust) answers it", () => 
   assert.equal(answered.dropped, false);
   assert.equal(score.display(answered), "Near 0 · Far 1");
 });
+
+test("scout status uses the median but score eligibility uses every gap", () => {
+  const spacing = { last: null, gaps: [] };
+  assert.equal(score.scoutFrame(spacing, 10), true);
+  assert.equal(score.scoutSummary(spacing, 14), "");
+  assert.equal(score.scoutFrame(spacing, 10.5), true);
+  assert.equal(score.scoutFrame(spacing, 10.5), true);
+  assert.equal(score.scoutFrame(spacing, 11.1), true);
+  assert.equal(score.scoutFrame(spacing, 12.0), false);
+  assert.equal(score.scoutFrame(spacing, 12.5), true);
+  assert.equal(score.scoutFrame(spacing, 13.0), true);
+  assert.equal(score.scoutFrame(spacing, 11.2), false);
+  assert.equal(score.scoutSummary(spacing, 14.0), "Skipped 14 s · frames every 0.5 s");
+  assert.equal(spacing.gaps.length, 5);
+});

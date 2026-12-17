@@ -1,3 +1,6 @@
+Warning: truncated output (original token count: 28285)
+Total output lines: 2907
+
 // Volleyball Tracer overlay: grabs frames from the page's video, sends them to
 // the helper app, and draws the returned ball path on top of the video.
 //
@@ -233,12 +236,13 @@
       if (msg.cands) debugInfo = { cands: msg.cands, tracking: msg.tracking, t: msg.t };
       const request = seqTarget.get(msg.seq);
       const store = request?.store || live;
-      if (store === live && request?.scout && request.scout === ff && ff.scoreScout) {
+      if (store === live && request?.scout && request.scout === ff) {
+        const firstFrame = ff.scoutSpacing.last == null;
+        const close = VBT_SCORE.scoutFrame(ff.scoutSpacing, msg.t);
         // Frames further apart than this can let a short rally slip past the
         // scout (scout_skips.py: 3 of 111 rallies at 0.4 s, 7 at 0.8 s), so
         // only a closely sampled skip may keep the score.
-        if (msg.t - ff.scoreScout.last > 0.6) ff.scoreScout = null;
-        else ff.scoreScout.last = msg.t;
+        if (!close || (firstFrame && msg.t - ff.floor > 0.6 + 1e-9)) ff.scoreScout = false;
       }
       if (request && !request.scout && store === live && !ff && !recording) {
         observeScore(msg.t, msg.events || []);
@@ -606,6 +610,7 @@
     container.appendChild(courtBox);
 
     v.addEventListener("seeking", onSeek);
+    v.addEventListener("ended", onScoutEnded);
     v.addEventListener("loadedmetadata", onNewMedia);
     loadVideoData();
     renderSide(true);
@@ -618,6 +623,7 @@
     if (picking) stopPicking();
     if (courtPick || courtCheck) stopCourtPick(false);
     video.removeEventListener("seeking", onSeek);
+    video.removeEventListener("ended", onScoutEnded);
     video.removeEventListener("loadedmetadata", onNewMedia);
     window.removeEventListener("keydown", onKey, true);
     if (recording) {
@@ -1126,697 +1132,7 @@
       svg.appendChild(n);
       return n;
     };
-    const line = (x1, y1, x2, y2, cls = "ln") => add("line", { x1, y1, x2, y2, class: cls });
-    line(35, 8, 85, 8);
-    line(35, 8, 4, 96);
-    line(85, 8, 116, 96);
-    line(4, 96, 116, 96);
-    line(24, 44, 96, 44);
-    line(30, 26, 90, 26, "ln thin"); // far attack line
-    line(18, 61, 102, 61, "ln thin"); // near attack line
-    add("rect", { x: 22, y: 33, width: 76, height: 8, class: "net" });
-    add("path", { d: "M35 8 L85 8 L96 44 L24 44 Z", class: "half" });
-    C.forEach(([x, y], i) => {
-      const cls = i === next ? "dot next" : i < done ? "dot done" : "dot";
-      add("circle", { cx: x, cy: y, r: i === next ? 6.5 : 5, class: cls });
-      const t = add("text", { x, y: y + 2.6, class: "num" });
-      t.textContent = String(i + 1);
-    });
-    return svg;
-  }
-
-  function renderCourtBox() {
-    if (!courtBox) return;
-    courtBox.textContent = "";
-    courtBox.classList.add("vbt-show");
-    const btn = (text, fn, title) => {
-      const b = el("button", "vbt-btn", text);
-      if (title) b.title = title;
-      b.addEventListener("mousedown", (e) => e.stopPropagation());
-      b.addEventListener("click", (e) => {
-        e.stopPropagation();
-        e.preventDefault();
-        fn();
-      });
-      return b;
-    };
-    const textCol = el("div", "vbt-court-text");
-    const buttons = el("div", "vbt-court-btns");
-    if (courtCheck) {
-      const r = courtCheck.res;
-      courtBox.appendChild(courtMap(-1, 4));
-      textCol.append(
-        el("div", "big", "Do the yellow lines sit on the court's lines?"),
-        el("div", null, "All of them, including the near half and the 3 m lines. If some are off, drag the corner that's wrong (arrow keys then nudge it a pixel at a time)."),
-        el("div", "dim", `Camera ${r.height_m} m up, ${r.behind_net_m} m behind the net · net ${r.net_height === 2.24 ? "2.24 m (women)" : "2.43 m (men)"}`)
-      );
-      if (courtCheck.original && courtCheck.pts.some((p, i) => p !== courtCheck.original[i])) {
-        textCol.appendChild(el("div", "dim", "Hollow circles mark your clicks. The filled dots show the adjusted corners."));
-      }
-      if (courtCheck.pending) textCol.appendChild(el("div", "dim", "Redrawing the court…"));
-      if (courtCheck.error) textCol.appendChild(el("div", "err", courtCheck.error));
-      const yes = btn("Yes, use it", confirmCourt);
-      yes.disabled = !!(courtCheck.pending || courtCheck.drag);
-      buttons.append(yes);
-      if (courtCheck.original && courtCheck.pts.some((p, i) => p !== courtCheck.original[i])) {
-        buttons.append(btn("Use original clicks", () => {
-          const { original, wasPlaying } = courtCheck;
-          courtCheck = null;
-          courtPick = { pts: original, sent: original, original, wasPlaying };
-          courtReq++;
-          sendConfig();
-          renderCourtBox();
-        }));
-      }
-      buttons.append(btn("Redo", startCourtPick), btn("Cancel", () => stopCourtPick()));
-    } else if (courtPick) {
-      const n = courtPick.pts.length;
-      courtBox.appendChild(courtMap(n < 4 ? n : -1, n));
-      if (courtPick.snapReq) textCol.append(el("div", "big", "Checking for painted lines…"));
-      else if (courtPick.sent) textCol.append(el("div", "big", "Working out the camera…"));
-      else {
-        textCol.append(
-          el("div", "big", `Click corner ${n + 1} of 4`),
-          el("div", null, CORNER_NAMES[n]),
-          el("div", "dim", "Click the outside edge of the lines. Arrow keys nudge the last click; Backspace undoes it.")
-        );
-        if (courtPick.error) textCol.appendChild(el("div", "err", courtPick.error));
-      }
-      if (n && !courtPick.sent && !courtPick.snapReq) buttons.append(btn("Undo", undoCorner));
-      if (court && !n) buttons.append(btn("Clear court", forgetCourt, "Stop showing ball speeds for this video"));
-      buttons.append(btn("Cancel", () => stopCourtPick()));
-    }
-    courtBox.append(textCol, buttons);
-  }
-
-  // Corners clicked so far, the outline between them and a magnifier.
-  // ------------------------------------------ dragging corners to fix them
-  // While the viewer checks the drawn court, each corner is a handle: press
-  // and drag it onto the real corner (with the magnifier), or nudge the last
-  // one with the arrow keys. The helper redraws the court after each change.
-  const CHECK_EVENTS = ["pointerdown", "pointermove", "pointerup", "pointercancel", "mousedown", "mouseup", "click", "dblclick"];
-  const HANDLE_PX = 16; // how close (CSS px) a press must be to grab a corner
-
-  function removeCheckListeners() {
-    for (const t of CHECK_EVENTS) window.removeEventListener(t, onCheckEvent, true);
-  }
-
-  function nearestHandle(e) {
-    const r = canvas.getBoundingClientRect();
-    let best = null;
-    let bestD = HANDLE_PX;
-    courtCheck.pts.forEach((p, i) => {
-      const d = Math.hypot(r.left + p[0] * r.width - e.clientX, r.top + p[1] * r.height - e.clientY);
-      if (d <= bestD) {
-        best = i;
-        bestD = d;
-      }
-    });
-    return best;
-  }
-
-  function onCheckEvent(e) {
-    if (!courtCheck || !canvas) return;
-    const drag = courtCheck.drag;
-    if (!drag && ((courtBox && courtBox.contains(e.target)) || (hud && hud.contains(e.target)))) return;
-    const [x, y] = courtXY(e);
-    const inside = x >= 0 && x <= 1 && y >= 0 && y <= 1;
-    if (e.type === "pointermove") {
-      if (drag) {
-        const nx = Math.min(1, Math.max(0, x + drag.off[0]));
-        const ny = Math.min(1, Math.max(0, y + drag.off[1]));
-        courtCheck.pts = courtCheck.pts.map((p, i) => (i === drag.i ? [nx, ny] : p));
-        e.stopImmediatePropagation();
-        e.preventDefault();
-      } else if (container) {
-        container.style.cursor = inside && nearestHandle(e) != null ? "grab" : "";
-      }
-      return;
-    }
-    if (!drag && !inside) return;
-    // Nothing on the video reaches YouTube while checking (a click would play it).
-    e.stopImmediatePropagation();
-    e.preventDefault();
-    if (e.type === "pointerdown") {
-      const i = nearestHandle(e);
-      if (i == null) return;
-      const p = courtCheck.pts[i];
-      courtCheck.drag = { i, off: [p[0] - x, p[1] - y] };
-      courtCheck.sel = i;
-      courtCheck.error = null;
-      if (container) container.style.cursor = "grabbing";
-      renderCourtBox();
-    } else if ((e.type === "pointerup" || e.type === "pointercancel") && drag) {
-      courtCheck.drag = null;
-      if (container) container.style.cursor = "grab";
-      if (courtCheck.pts[drag.i] !== courtCheck.good[drag.i]) resolveCheck();
-      else renderCourtBox();
-    }
-  }
-
-  // Arrow keys nudge the last dragged corner by one video pixel (Shift: five).
-  function nudgeCheckCorner(e) {
-    const d = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[e.key];
-    const i = courtCheck.sel;
-    if (!d || i == null || courtCheck.drag) return;
-    e.stopPropagation();
-    e.preventDefault();
-    const step = e.shiftKey ? 5 : 1;
-    const p = courtCheck.pts[i];
-    const q = [
-      Math.min(1, Math.max(0, p[0] + (d[0] * step) / (video.videoWidth || 1280))),
-      Math.min(1, Math.max(0, p[1] + (d[1] * step) / (video.videoHeight || 720))),
-    ];
-    courtCheck.pts = courtCheck.pts.map((r, j) => (j === i ? q : r));
-    clearTimeout(courtCheck.nudgeT);
-    courtCheck.nudgeT = setTimeout(resolveCheck, 250);
-  }
-
-  function resolveCheck() {
-    if (!courtCheck) return;
-    // Corners placed by hand are the viewer's call: no more "original clicks".
-    courtCheck.original = null;
-    courtCheck.pending = true;
-    courtReq++;
-    sendConfig();
-    renderCourtBox();
-  }
-
-  function drawCornerHandles(W, H, dpr) {
-    const c = courtCheck;
-    c.pts.forEach((p, i) => {
-      const on = c.sel === i;
-      ctx.beginPath();
-      ctx.arc(p[0] * W, p[1] * H, (on ? 8 : 7) * dpr, 0, Math.PI * 2);
-      ctx.fillStyle = on ? "rgba(255,212,0,0.45)" : "rgba(255,212,0,0.2)";
-      ctx.fill();
-      ctx.lineWidth = 2 * dpr;
-      ctx.strokeStyle = on ? "#fff" : "rgba(255,255,255,0.85)";
-      ctx.stroke();
-      ctx.beginPath();
-      ctx.arc(p[0] * W, p[1] * H, 1.5 * dpr, 0, Math.PI * 2);
-      ctx.fillStyle = "#fff";
-      ctx.fill();
-    });
-    if (c.drag) drawLens(c.pts[c.drag.i], W, H, dpr);
-  }
-
-  // Everything for marking the court is drawn on its own layer above the
-  // player, before the tracers, so nothing YouTube shows over a paused video
-  // and no error in the tracer drawing can hide it.
-  function drawCourtLayer(W, H, dpr) {
-    if (!courtLayer) return;
-    const main = ctx;
-    ctx = courtCtx;
-    try {
-      if (courtCheck) {
-        drawCourtLines({ lines: courtCheck.res.lines || [], net: courtCheck.res.net_lines || [] }, W, H, dpr);
-        if (!courtCheck.drag) drawCornerMoves(W, H, dpr);
-        drawCornerHandles(W, H, dpr);
-      } else if (courtLines && court && performance.now() < showCourtUntil) drawCourtLines(courtLines, W, H, dpr);
-      if (courtPick) drawCourtPick(W, H, dpr);
-    } finally {
-      ctx = main;
-    }
-  }
-
-  function drawCornerMoves(W, H, dpr) {
-    if (!courtCheck.original) return;
-    ctx.save();
-    ctx.strokeStyle = "#fff";
-    ctx.fillStyle = "#ffe06a";
-    ctx.lineWidth = 1.5 * dpr;
-    courtCheck.pts.forEach((p, i) => {
-      const click = courtCheck.original[i];
-      if (p === click) return;
-      ctx.beginPath();
-      ctx.arc(click[0] * W, click[1] * H, 4 * dpr, 0, Math.PI * 2);
-      ctx.stroke();
-      ctx.beginPath();
-      ctx.moveTo(click[0] * W, click[1] * H);
-      ctx.lineTo(p[0] * W, p[1] * H);
-      ctx.stroke();
-      ctx.beginPath();
-      ctx.arc(p[0] * W, p[1] * H, 3 * dpr, 0, Math.PI * 2);
-      ctx.fill();
-    });
-    ctx.restore();
-  }
-
-  function drawCourtPick(W, H, dpr) {
-    const pts = courtPick.pts;
-    ctx.lineWidth = 2 * dpr;
-    ctx.strokeStyle = "rgba(255,212,0,0.95)";
-    ctx.fillStyle = "rgba(255,212,0,0.95)";
-    if (pts.length > 1) {
-      ctx.beginPath();
-      pts.forEach((p, i) => (i ? ctx.lineTo(p[0] * W, p[1] * H) : ctx.moveTo(p[0] * W, p[1] * H)));
-      if (pts.length === 4) ctx.closePath();
-      ctx.stroke();
-    }
-    for (const p of pts) {
-      ctx.beginPath();
-      ctx.arc(p[0] * W, p[1] * H, 3 * dpr, 0, Math.PI * 2);
-      ctx.fill();
-    }
-    const m = courtPick.mouse || (pts.length ? pts[pts.length - 1] : null);
-    if (!m || courtPick.sent) return;
-    drawLens(m, W, H, dpr);
-  }
-
-  function drawLens(m, W, H, dpr) {
-    if (!video.videoWidth) return;
-    // Magnifier: 4x around the pointer, beside it and away from the
-    // instructions at the top, so it covers neither.
-    const R = 70 * dpr;
-    const zoom = 4;
-    const cx = Math.min(W - R - 4, Math.max(R + 4, m[0] * W + (m[0] > 0.7 ? -R - 30 * dpr : R + 30 * dpr)));
-    const cy = Math.min(H - R - 4, Math.max(R + 4, m[1] * H + (m[1] < 0.55 ? R + 20 * dpr : -R - 20 * dpr)));
-    const vw = video.videoWidth;
-    const vh = video.videoHeight;
-    const sw = ((2 * R) / zoom) * (vw / W);
-    const sh = ((2 * R) / zoom) * (vh / H);
-    ctx.save();
-    ctx.beginPath();
-    ctx.arc(cx, cy, R, 0, Math.PI * 2);
-    ctx.clip();
-    try {
-      ctx.drawImage(video, m[0] * vw - sw / 2, m[1] * vh - sh / 2, sw, sh, cx - R, cy - R, 2 * R, 2 * R);
-    } catch (err) {
-      ctx.fillStyle = "#222";
-      ctx.fillRect(cx - R, cy - R, 2 * R, 2 * R);
-    }
-    ctx.strokeStyle = "rgba(255,212,0,0.9)";
-    ctx.lineWidth = 1 * dpr;
-    ctx.beginPath();
-    ctx.moveTo(cx - R, cy);
-    ctx.lineTo(cx - 5 * dpr, cy);
-    ctx.moveTo(cx + 5 * dpr, cy);
-    ctx.lineTo(cx + R, cy);
-    ctx.moveTo(cx, cy - R);
-    ctx.lineTo(cx, cy - 5 * dpr);
-    ctx.moveTo(cx, cy + 5 * dpr);
-    ctx.lineTo(cx, cy + R);
-    ctx.stroke();
-    ctx.restore();
-    ctx.lineWidth = 2 * dpr;
-    ctx.strokeStyle = "rgba(255,255,255,0.9)";
-    ctx.beginPath();
-    ctx.arc(cx, cy, R, 0, Math.PI * 2);
-    ctx.stroke();
-  }
-
-  function drawCourtLines(lines, W, H, dpr) {
-    ctx.lineWidth = 2 * dpr;
-    ctx.setLineDash([]);
-    const poly = (pl) => {
-      ctx.beginPath();
-      pl.forEach((p, i) => (i ? ctx.lineTo(p[0] * W, p[1] * H) : ctx.moveTo(p[0] * W, p[1] * H)));
-      ctx.stroke();
-    };
-    ctx.strokeStyle = "rgba(255,212,0,0.95)";
-    for (const pl of lines.lines) poly(pl);
-    ctx.strokeStyle = "rgba(0,229,255,0.95)";
-    for (const pl of lines.net) poly(pl);
-  }
-
-  // ------------------------------------------------------- auto net finder
-  // When a video has no net yet, send the helper app a frame every 1.5 s. It
-  // looks for the net in the median of the frames so far (players move, the
-  // net doesn't), and the net is used once two of the last three answers agree.
-  function maybeDetectNet() {
-    const d = netDetect;
-    if (!video || !connected || protectedVideo || video.paused || d.busy || d.gaveUp) return;
-    if (net && !d.forced) return;
-    const now = performance.now();
-    if (now < d.nextAt) return;
-    const data = grabJpeg(1280);
-    if (!data) return;
-    d.busy = true;
-    d.tries++;
-    d.nextAt = now + 1500;
-    send({ type: "detect_net", req: d.tries, jpeg: data });
-  }
-
-  function onNetResult(result, sig) {
-    const d = netDetect;
-    d.busy = false;
-    if (sig) d.sig = sig;
-    if (result && result.method === "remembered") {
-      // Same gym, same camera spot as a video whose net the user confirmed.
-      useNet(result.net, { auto: true, ok: true, mem: result.hint_id });
-      netFromMem = result.hint_id;
-      netAlts = result.alts || [];
-      d.forced = false;
-      d.gaveUp = true;
-      const m = netMem.find((x) => x.id === result.hint_id);
-      if (m) {
-        m.at = Date.now();
-        saveMem();
-        if (m.court && !court) {
-          // Same gym: the court is where it was, moved as much as the net moved.
-          court = moveWithNet(m.court, m.p, result.net);
-          chrome.storage.local.set({ ["court:" + videoKey()]: { c: court, mem: m.id } });
-          sendConfig();
-        }
-      }
-      showNetUntil = performance.now() + 3000;
-      flashStatus("Same gym as an earlier video: net set ✓", 4000);
-      return;
-    }
-    if (result && result.net) d.results.push(result);
-    const agreed = agreeingNets(d.results.slice(-3));
-    if (agreed) {
-      net = agreed;
-      netAuto = true;
-      netFromMem = null;
-      const last = d.results[d.results.length - 1];
-      netAlts = ((last && last.alts) || []).filter((a) => !closeNets(a, agreed)).slice(0, 3);
-      d.forced = false;
-      d.gaveUp = true; // done for this video
-      chrome.storage.local.set({ ["net:" + videoKey()]: { p: net, auto: true, alts: netAlts } });
-      sendConfig();
-      send({ type: "reset" });
-      lastCaptureMode = null;
-      flashStatus("Net found automatically", 4000);
-      showNetAsk();
-      return;
-    }
-    if (d.tries >= 12) {
-      d.gaveUp = true;
-      if (d.forced) flashStatus("Couldn't find the net. Click Set net to mark it.", 6000);
-      d.forced = false;
-    }
-  }
-
-  function showNetAsk() {
-    if (!netAsk) return;
-    netAsk.classList.add("vbt-show");
-    showNetUntil = Infinity; // keep the line on screen while asking
-  }
-
-  function hideNetAsk() {
-    if (!netAsk) return;
-    netAsk.classList.remove("vbt-show");
-    if (showNetUntil === Infinity) showNetUntil = performance.now() + 1000;
-  }
-
-  function confirmAutoNet() {
-    stopChoosing();
-    hideNetAsk();
-    if (net) {
-      chrome.storage.local.set({ ["net:" + videoKey()]: { p: net, auto: true, ok: true } });
-      if (!netFromMem) rememberNet(net);
-    }
-    flashStatus("Net confirmed ✓", 2000);
-  }
-
-  // Put a net in place for this video (picked, confirmed or remembered).
-  function useNet(p, saved) {
-    net = p;
-    netAuto = !!saved.auto;
-    chrome.storage.local.set({ ["net:" + videoKey()]: { p, ...saved } });
-    sendConfig();
-    send({ type: "reset" });
-    lastCaptureMode = null;
-  }
-
-  // ------------------------------------------------ "is it one of these?"
-  // When the first pick is wrong the net is usually one of the next few lines
-  // the finder saw: show them numbered and let one click (or key) choose.
-  const ALT_COLORS = ["#ffd400", "#ff4fd8", "#7dff5a"];
-
-  function startChoosing() {
-    if (!netAlts.length || !netAsk) return;
-    choosing = true;
-    netAskText.textContent = `Is it one of these? Click the right line or press 1–${netAlts.length}.`;
-    netYesBtn.style.display = "none";
-    netNoBtn.textContent = "None of them, I'll mark it";
-    showNetAsk();
-    for (const t of PICK_EVENTS) window.addEventListener(t, onChooseEvent, true);
-    window.addEventListener("keydown", onChooseKey, true);
-  }
-
-  function stopChoosing() {
-    const was = choosing;
-    choosing = false;
-    for (const t of PICK_EVENTS) window.removeEventListener(t, onChooseEvent, true);
-    window.removeEventListener("keydown", onChooseKey, true);
-    if (was && netAsk) {
-      netAskText.textContent = "Is the dashed blue line on the top of the net?";
-      netYesBtn.style.display = "";
-      netNoBtn.textContent = "No";
-    }
-  }
-
-  function onChooseKey(e) {
-    if (e.key === "Escape") {
-      e.stopPropagation();
-      stopChoosing();
-      return;
-    }
-    const i = parseInt(e.key, 10) - 1;
-    if (i >= 0 && i < netAlts.length) {
-      e.stopPropagation();
-      e.preventDefault();
-      chooseAlt(i);
-    }
-  }
-
-  function onChooseEvent(e) {
-    if (!choosing || !canvas) return;
-    if ((netAsk && netAsk.contains(e.target)) || (hud && hud.contains(e.target))) return;
-    const r = canvas.getBoundingClientRect();
-    const x = e.clientX - r.left;
-    const y = e.clientY - r.top;
-    if (x < 0 || x > r.width || y < 0 || y > r.height) return;
-    e.stopImmediatePropagation();
-    e.preventDefault();
-    if (e.type !== "click") return;
-    let best = -1;
-    let bestD = 0.04 * r.height;
-    netAlts.forEach((a, i) => {
-      const d = segDist(x, y, a[0][0] * r.width, a[0][1] * r.height, a[1][0] * r.width, a[1][1] * r.height);
-      if (d < bestD) {
-        bestD = d;
-        best = i;
-      }
-    });
-    if (best >= 0) chooseAlt(best);
-    else flashStatus("Click on one of the coloured lines", 2000);
-  }
-
-  function segDist(px, py, ax, ay, bx, by) {
-    const dx = bx - ax;
-    const dy = by - ay;
-    const t = Math.max(0, Math.min(1, ((px - ax) * dx + (py - ay) * dy) / (dx * dx + dy * dy || 1)));
-    return Math.hypot(px - ax - t * dx, py - ay - t * dy);
-  }
-
-  function chooseAlt(i) {
-    const p = netAlts[i];
-    stopChoosing();
-    hideNetAsk();
-    netAlts = netAlts.filter((_, j) => j !== i).concat(net ? [net] : []);
-    useNet(p, { auto: true, ok: true });
-    netFromMem = null;
-    rememberNet(p);
-    showNetUntil = performance.now() + 2500;
-    flashStatus("Net set ✓", 2000);
-  }
-
-  function drawAlts(W, H, dpr) {
-    ctx.lineWidth = 3 * dpr;
-    ctx.font = `bold ${13 * dpr}px system-ui, sans-serif`;
-    ctx.textAlign = "center";
-    ctx.textBaseline = "middle";
-    netAlts.forEach((a, i) => {
-      const c = ALT_COLORS[i % ALT_COLORS.length];
-      ctx.strokeStyle = c;
-      ctx.setLineDash([8 * dpr, 6 * dpr]);
-      ctx.beginPath();
-      ctx.moveTo(a[0][0] * W, a[0][1] * H);
-      ctx.lineTo(a[1][0] * W, a[1][1] * H);
-      ctx.stroke();
-      ctx.setLineDash([]);
-      const bx = a[0][0] * W - 14 * dpr;
-      const by = a[0][1] * H;
-      ctx.fillStyle = c;
-      ctx.beginPath();
-      ctx.arc(bx, by, 10 * dpr, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.fillStyle = "#000";
-      ctx.fillText(String(i + 1), bx, by + 0.5 * dpr);
-    });
-    ctx.textAlign = "start";
-    ctx.textBaseline = "alphabetic";
-  }
-
-  // --------------------------------------------------- remembered gyms
-  // Each net the user confirms is kept with a fingerprint of the empty gym
-  // (from the helper). Later videos from the same camera spot get that net
-  // at once instead of being guessed again.
-  const MEM_MAX = 12;
-
-  function sendHints() {
-    send({ type: "net_hints", hints: netMem.map((m) => ({ net: m.p, sig: m.sig, id: m.id })) });
-  }
-
-  function saveMem() {
-    chrome.storage.local.set({ netmem: netMem });
-  }
-
-  function rememberNet(p) {
-    const key = videoKey();
-    if (netDetect.sig) addMem(p, netDetect.sig, key);
-    else if (video && connected) {
-      const data = grabJpeg(1280);
-      if (data) send({ type: "net_sig", jpeg: data, key });
-    }
-  }
-
-  function onNetSig(msg) {
-    if (!msg.sig || msg.key !== videoKey() || !net) return;
-    addMem(net, msg.sig, msg.key);
-  }
-
-  function addMem(p, sig, key) {
-    const old = netMem.find((m) => m.vk === key);
-    netMem = netMem.filter((m) => m.vk !== key);
-    const entry = { id: Date.now(), p, sig, vk: key, at: Date.now() };
-    if (key === videoKey() && court) entry.court = court;
-    else if (old && old.court) entry.court = moveWithNet(old.court, old.p, p);
-    netMem.unshift(entry);
-    netMem.sort((a, b) => (b.at || 0) - (a.at || 0));
-    netMem = netMem.slice(0, MEM_MAX);
-    saveMem();
-    sendHints();
-  }
-
-  function forgetMem(id) {
-    netMem = netMem.filter((m) => m.id !== id);
-    saveMem();
-    sendHints();
-  }
-
-  function closeNets(a, b) {
-    // Same line: both ends within 3% of the frame, about the same slope.
-    return (
-      Math.abs(a[0][1] - b[0][1]) < 0.03 && Math.abs(a[1][1] - b[1][1]) < 0.03 &&
-      Math.abs(Math.atan2(a[1][1] - a[0][1], a[1][0] - a[0][0]) - Math.atan2(b[1][1] - b[0][1], b[1][0] - b[0][0])) < 0.08
-    );
-  }
-
-  function agreeingNets(results) {
-    // Two results agree if both ends are within 3% of the frame of each other.
-    const close = closeNets;
-    for (let i = 0; i < results.length; i++) {
-      const group = results.filter((r) => close(r.net, results[i].net));
-      if (group.length >= 2) {
-        // Average the group; take the widest ends seen.
-        const avgY = (k) => group.reduce((s, r) => s + r.net[k][1], 0) / group.length;
-        const left = Math.min(...group.map((r) => r.net[0][0]));
-        const right = Math.max(...group.map((r) => r.net[1][0]));
-        const n0 = group[0].net;
-        const slope = (n0[1][1] - n0[0][1]) / (n0[1][0] - n0[0][0] || 1e-6);
-        const y0 = avgY(0), x0 = group.reduce((s, r) => s + r.net[0][0], 0) / group.length;
-        return [[left, y0 + slope * (left - x0)], [right, y0 + slope * (right - x0)]];
-      }
-    }
-    return null;
-  }
-
-  // ---------------------------------------------------------- frame capture
-  function scheduleFrame() {
-    if (!video) return;
-    const v = video;
-    if ("requestVideoFrameCallback" in v) {
-      v.requestVideoFrameCallback((now, meta) => {
-        if (v !== video) return;
-        const R = recording;
-        if (R && R.started && R.perFrame) {
-          drawRecFrame(R);
-          if (R.track && R.track.requestFrame) R.track.requestFrame();
-        }
-        onFrame(meta.mediaTime);
-        scheduleFrame();
-      });
-    } else {
-      setTimeout(() => {
-        if (v !== video) return;
-        onFrame(v.currentTime);
-        scheduleFrame();
-      }, 1000 / 30);
-    }
-  }
-
-  function grabJpeg(width = captureWidth) {
-    const vw = video.videoWidth;
-    const vh = video.videoHeight;
-    if (!vw || !vh) return null;
-    const w = Math.min(width, vw);
-    const h = Math.round((w * vh) / vw);
-    if (grab.width !== w || grab.height !== h) {
-      grab.width = w;
-      grab.height = h;
-    }
-    try {
-      grabCtx.drawImage(video, 0, 0, w, h);
-      return grab.toDataURL("image/jpeg", 0.8);
-    } catch (e) {
-      protectedVideo = true; // DRM or cross-origin video: frames can't be read
-      setStatus();
-      return null;
-    }
-  }
-
-  function sendFrame(t, store) {
-    const data = grabJpeg();
-    if (!data) return false;
-    const s = ++seq;
-    const scout = ff && !ff.needEnd && store === live ? ff : null;
-    seqTarget.set(s, { store, scout });
-    if (seqTarget.size > 500) seqTarget.delete(seqTarget.keys().next().value);
-    inflight++;
-    lastSendAt = performance.now();
-    return send({ type: "frame", t, seq: s, jpeg: data, scout: !!scout });
-  }
-
-  function onFrame(t) {
-    maybeDetectNet();
-    if (!settings.enabled || !connected || protectedVideo || !video || video.paused) return;
-    if (inflight >= 2) {
-      // Helper app is busy: skip this frame. Unstick if a reply got lost.
-      if (performance.now() - lastSendAt > 2000) inflight = 0;
-      return;
-    }
-    if (lastCaptureMode !== "live") {
-      send({ type: "reset", wait_for_serve: waitForServe });
-      waitForServe = false;
-      live = newStore();
-      lastCaptureMode = "live";
-    }
-    sendFrame(t, live);
-  }
-
-  // ------------------------------------------------------- smooth flights
-  // A ball in flight follows a smooth arc, so each flight is drawn as a
-  // least-squares curve through its detections instead of joining the dots.
-  function polyfit(ts, vs, deg, ws) {
-    const n = deg + 1;
-    const A = Array.from({ length: n }, () => new Array(n).fill(0));
-    const b = new Array(n).fill(0);
-    for (let k = 0; k < ts.length; k++) {
-      const pw = [1];
-      for (let i = 1; i < n; i++) pw.push(pw[i - 1] * ts[k]);
-      const w = ws ? ws[k] : 1;
-      for (let i = 0; i < n; i++) {
-        b[i] += w * pw[i] * vs[k];
-        for (let j = 0; j < n; j++) A[i][j] += w * pw[i] * pw[j];
-      }
-    }
-    // Gaussian elimination with partial pivoting.
-    for (let c = 0; c < n; c++) {
+    const line = (x1, y1, x2, y2, …6285 tokens truncated…r (let c = 0; c < n; c++) {
       let piv = c;
       for (let r = c + 1; r < n; r++) if (Math.abs(A[r][c]) > Math.abs(A[piv][c])) piv = r;
       [A[c], A[piv]] = [A[piv], A[c]];
@@ -2237,6 +1553,7 @@
       ff.needEnd = false;
       ff.endT = t;
       ff.floor = video.currentTime;
+      ff.scoutSpacing = { last: null, gaps: [] };
       video.playbackRate = FF_FAST;
       return;
     }
@@ -2308,6 +1625,7 @@
     ff.scoreScout = null;
     ff.endT = midRally ? null : now;
     ff.floor = midRally ? null : now;
+    ff.scoutSpacing = { last: null, gaps: [] };
     ff.needEnd = midRally;
     video.playbackRate = midRally ? FF_RATE : FF_FAST;
     if (!midRally) lastCaptureMode = null;
@@ -2324,6 +1642,7 @@
       ff.needEnd = false;
       ff.endT = now;
       ff.floor = now;
+      ff.scoutSpacing = { last: null, gaps: [] };
       video.playbackRate = FF_FAST;
     }
   }
@@ -2331,7 +1650,8 @@
   function startFastScout(endT, floor, afterRallyEnd = false) {
     scoreRewind = null;
     if (!ff) ff = { prevRate: video.playbackRate || 1 };
-    ff.scoreScout = afterRallyEnd && floor <= scoreCoverage + 1.5 ? { last: floor } : null;
+    ff.scoreScout = afterRallyEnd && floor <= scoreCoverage + 1.5;
+    ff.scoutSpacing = { last: null, gaps: [] };
     ff.endT = endT;
     ff.floor = floor;
     ff.needEnd = false;
@@ -2354,6 +1674,7 @@
         !scoreEvents.some(e => e.type === "serve_start" && e.t > ff.floor && e.t < target - 0.1)) {
       scoreRewind = { from: target, last: target, airborne: t };
     }
+    const summary = VBT_SCORE.scoutSummary(ff.scoutSpacing, Math.max(0, (rewinding ? target : video.currentTime) - ff.floor));
     stopFastForward();
     if (rewinding) {
       rallyLog = rallyLog.filter((r) => r.t < target - 0.1);
@@ -2364,7 +1685,14 @@
     lastCaptureMode = null;
     // If no flight shows up soon it was a ball tossed back: carry on skipping.
     ffCheck = { from: target, until: target + 6 };
-    flashStatus(samePoint ? "Point still going" : "Ball in play", 1500);
+    flashStatus([samePoint ? "Point still going" : "Ball in play", summary].filter(Boolean).join(" · "), 2500);
+  }
+
+  function onScoutEnded() {
+    if (!ff || ff.needEnd) return;
+    const summary = VBT_SCORE.scoutSummary(ff.scoutSpacing, Math.max(0, video.currentTime - ff.floor));
+    stopFastForward();
+    if (summary) flashStatus(summary, 3500);
   }
 
   // Back at normal speed after a ball in the air: no flight by now means it

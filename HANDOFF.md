@@ -1,7 +1,9 @@
 # Volleyball Tracer: handoff notes
 
-Status as of 0.12.5 (2026-12-16); ball speed was removed in 0.12.13. Read this first, then `README.md` (user-facing
-features and setup) and `CODEX_PROMPT.md` (the next task, ready to paste).
+Status as of 0.12.14 (2026-12-17). Ball speed was removed in 0.12.13; the
+score is now measured on whole games (see "Score accuracy"). Read this first,
+then `README.md` (user-facing features and setup). `CODEX_PROMPT.md` is out of
+date: its tasks were done in PRs #26-#29.
 
 ## What it is
 
@@ -171,8 +173,8 @@ against a game before trusting it.
 
 ## Test data and evals
 
-- Unit and simulation tests: `cd companion && python -m pytest -q`. **68 pass**
-  at 0.12.2, in about 30 s. Score rules: `node companion/tools/eval/score_rules.test.cjs`.
+- Unit and simulation tests: `cd companion && python -m pytest -q`. **89 pass, 1 skipped**
+  at 0.12.14, in about 55 s. Score rules: `node companion/tools/eval/score_rules.test.cjs`.
   - `test_endview.py`: synthetic end-line rallies with labels, rally ends,
     resume, speed and floor.
   - `test_court.py`: calibration, 3D fits and the helper's court message.
@@ -242,6 +244,29 @@ against a game before trusting it.
     went from 53 to 0 over 19 clips.
   - Remembered gyms: 55/57 same-spot matches, 0 false matches over 19 gyms.
   - Net ranker: right height on 24/57 frames of unseen gyms (was 13).
+
+## Score accuracy (0.12.14)
+
+- Truth: `companion/tools/eval/point_truth.json` (PR #26, Codex): every
+  rally on the 19 clips with who served next and who won, with a
+  confidence per row.
+- `companion/tools/eval/score_card.py` (PRs #30, #33) replays each clip,
+  feeds the score events to the real `extension/score.js` through node, and
+  matches each counted point to the truth within 2.5 s. Points before the
+  clip's first serve are left out.
+  `VBRES=1280 VB_TESTDATA=<test-data>/data python score_card.py [--details]`
+- Baseline (`score_card_report.md`): **78 of 109 points right without
+  asking (72%)**, 7 wrong, 14 lost, 12 phantom points from false serves, 19
+  "?" asks. Without clip5 (video edits) and clip18 (no clear game): 75%.
+- 0.12.14 stopped the "?" for a ball lost for a moment mid-rally: 25 such
+  flags, none at a missed point. Doubts went from 48 to 23.
+- Tried and not shipped (each changed the count by less than the label
+  noise): gap-based void serves, voiding the weaker of two close serves,
+  voiding sideless serves that never cross, dropping the 0.12.10 void rule
+  (12 more phantoms). Details in `score_card_report.md`.
+- Next step for the score: false serves (tosses back, warm-up balls) cause
+  most phantom and lost points. A reliable fix needs a serving-pose check on
+  real end-line video (see "Optional: serve check with the action model").
 
 ## Open issues and ideas (most important first)
 

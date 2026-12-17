@@ -1,5 +1,6 @@
 """Usage: VBRES=1280 VB_TESTDATA=/path/to/data python speed_card.py"""
 from collections import defaultdict
+from concurrent.futures import ProcessPoolExecutor
 import json
 from pathlib import Path
 from statistics import median
@@ -69,8 +70,11 @@ def run(clip, corners):
 if __name__ == "__main__":
     shown = defaultdict(list)
     print("clip t label km/h sd status")
-    for clip, review in json.loads(Path(__file__).with_name("court_truth.json").read_text()).items():
-        for row in run(clip, review["corners"]):
+    data = json.loads(Path(__file__).with_name("court_truth.json").read_text())
+    with ProcessPoolExecutor(max_workers=5) as pool:
+        results = {clip: pool.submit(run, clip, review["corners"]) for clip, review in data.items()}
+    for clip, result in results.items():
+        for row in result.result():
             print(clip, *row)
             if row[-1] == "shown":
                 shown[row[1]].append(row[2])

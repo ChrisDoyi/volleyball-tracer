@@ -268,6 +268,24 @@ against a game before trusting it.
   most phantom and lost points. A reliable fix needs a serving-pose check on
   real end-line video (see "Optional: serve check with the action model").
 
+- **Tracer drawing** (0.12.15): `extension/tracer.js` holds the curve fit and
+  how far each line is drawn; content.js and the offline check share it.
+  - `tracer_view.py` plays each clip's events into tracer.js frame by frame
+    (`--latency` = helper delay) and scores the lines against the ball's
+    sightings: on ball, no line yet, off path, stray. 19 clips, 0.1 s delay:
+    off path 6% → 4% of flight frames, stray-line frames 2,210 → 903, on ball
+    33% → 35%. About 29% of flight frames have no line yet, mostly serves
+    held until they cross the net and balls picked up mid-point held until
+    they fall like a ball (`prove_after`); showing those sooner lost real
+    flights in a test, so it was left alone.
+  - At a touch with the ball hidden, the tracker's guessed contact can dip
+    below both sightings (down through the player). If it lies more than
+    `touch_draw_detour` off the straight way, the new line starts at the last
+    sighting and the old one stops there; otherwise `segment_end` carries
+    `join` and the old line runs on to the contact.
+  - `tracer_card.py` (arrival delays) is unchanged by this: the lateness
+    there is mostly the ball being unseen after the touch.
+
 ## Open issues and ideas (most important first)
 
 1. ~~Speeds on real footage are unverified.~~ Speed was removed in 0.12.13

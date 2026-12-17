@@ -22,7 +22,8 @@ test("an unclear serve or possible merged point keeps the numbers and adds a ? u
   const events = [start(1, "near"), start(10, null), start(20, "near"),
     { type: "score_gap", t: 25, why: "lost ball within rally" }, start(30, "far")];
   const changes = [{ type: "set", t: 21, near: 8, far: 7 }];
-  assert.equal(score.display(score.at(12, events, changes)), "Near 0 · Far 0 ?");
+  assert.equal(score.display(score.at(12, events, changes)), "Near 0 · Far 0"); // still working it out
+  assert.equal(score.display(score.at(15, events, changes)), "Near 0 · Far 0 ?");
   assert.equal(score.display(score.at(21, events, changes)), "Near 8 · Far 7");
   assert.equal(score.display(score.at(30, events, changes)), "Near 8 · Far 8 ?");
   assert.equal(score.display(score.at(31, events, [...changes, { type: "ok", t: 31 }])), "Near 8 · Far 8");
@@ -36,14 +37,15 @@ test("a point ending keeps the score shown and replays do not double count", () 
   assert.equal(score.display(score.at(12, events, [])), "Near 1 · Far 0");
 });
 
-test("the receive fills in an unclear server with a ?, and a disagreement drops the point", () => {
+test("the verdict after the serve flight wins; disagreeing readings drop the point", () => {
   const side = (t, s, confidence) => ({ type: "serve_side", t, side: s, confidence });
-  const guessed = [start(1, "near"), start(10, null), side(10, "far", "from the receive")];
-  assert.equal(score.display(score.at(12, guessed, [])), "Near 0 · Far 1 ?");
-  const clash = [start(1, "near"), start(10, "far"), side(10, null, "serve and receive disagree")];
+  const filled = [start(1, "near"), start(10, null), side(10, "far", "one reading")];
+  assert.equal(score.display(score.at(12, filled, [])), "Near 0 · Far 1");
+  const fixed = [start(1, "near"), start(10, "near"), side(10, "far", "most readings agree")];
+  assert.equal(score.display(score.at(12, fixed, [])), "Near 0 · Far 1");
+  const clash = [start(1, "near"), start(10, "far"), side(10, null, "readings disagree")];
   assert.equal(score.display(score.at(12, clash, [])), "Near 0 · Far 0 ?");
-  const agree = [start(1, "near"), start(10, "far"), side(10, "far", "serve and receive agree")];
-  assert.equal(score.display(score.at(12, agree, [])), "Near 0 · Far 1");
+  assert.equal(score.at(12, clash, []).dropped, true);
 });
 
 test("before the saved score has loaded nothing is shown", () => {
@@ -64,10 +66,10 @@ test("only a serve corresponding to the scout hit covers an automatic rewind", (
 
 test("a serve with no side asks who won, and , or . (adjust) answers it", () => {
   const events = [start(1, "near"), start(10, null)];
-  const asked = score.at(11, events, []);
+  const asked = score.at(15, events, []);
   assert.equal(asked.dropped, true);
   assert.equal(score.display(asked), "Near 0 · Far 0 ?");
-  const answered = score.at(13, events, [{ type: "adjust", side: "far", delta: 1, t: 12 }]);
+  const answered = score.at(17, events, [{ type: "adjust", side: "far", delta: 1, t: 16 }]);
   assert.equal(answered.dropped, false);
   assert.equal(score.display(answered), "Near 0 · Far 1");
 });

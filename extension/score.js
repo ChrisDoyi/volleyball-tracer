@@ -25,22 +25,24 @@ const VBT_SCORE = (() => {
       if (e.type === "serve_start") {
         score.confidence = e.confidence || "";
         const check = checkFor(e.t);
+        let waiting = false;
         if (previousServe) {
-          if (check && check.confidence === "serve and receive disagree") {
-            doubt("The serve and the receive disagree on who served, so the last point wasn't counted");
-            score.dropped = true;
-          } else if (e.side === "near" || e.side === "far") {
-            score[e.side]++;
-          } else if (check && check.side) {
-            score[check.side]++;
-            doubt("Who served was worked out from the receive, so the last point is a best guess");
+          // The tracker's verdict, once the serve flight is over, wins over the
+          // first reading at the serve.
+          const side = check ? check.side : e.side;
+          if (side === "near" || side === "far") {
+            score[side]++;
+          } else if (!check && time - e.t < 4) {
+            waiting = true; // still working out who served
           } else {
-            doubt("Couldn't tell which side served, so the last point wasn't counted");
+            doubt(check && check.confidence === "readings disagree"
+              ? "The readings of who served disagree, so the last point wasn't counted"
+              : "Couldn't tell which side served, so the last point wasn't counted");
             score.dropped = true;
           }
         }
         previousServe = true;
-        score.pending = false;
+        score.pending = waiting;
       } else if (e.type === "rally_end" && previousServe) {
         score.pending = true;
       } else if (e.type === "score_gap" || e.type === "rally_resume") {

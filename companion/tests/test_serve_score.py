@@ -69,15 +69,36 @@ def test_marked_court_uses_a_trusted_flight_from_an_end_line(start_z, motion_z, 
     assert (confidence == "clear calibrated flight") == (expected is not None)
 
 
-def test_the_receive_confirms_fills_in_or_contradicts_the_serve_side():
+def test_the_serve_side_verdict_combines_start_whole_flight_and_receive():
     from vbtracer.tracker import Tracker, TrackerConfig
     tr = Tracker(TrackerConfig())
-    cases = [(None, 1, "far", "from the receive"), ("far", 1, "far", "serve and receive agree"),
-             ("near", 1, None, "serve and receive disagree"), (None, -1, "near", "from the receive")]
-    for served, receive, side, confidence in cases:
-        tr.serve_check = {"t": 3.0, "side": served}
+    cases = [  # serve start, whole flight, receive (1 = near side), verdict
+        (None, None, 1, "far", "one reading"),
+        ("far", None, 1, "far", "readings agree"),
+        ("near", None, 1, None, "readings disagree"),
+        ("near", "far", 1, "far", "most readings agree"),
+        (None, "near", 0, "near", "one reading"),
+        (None, None, 0, None, "no reading"),
+    ]
+    for served, whole, receive, side, confidence in cases:
+        tr.serve_check = {"t": 3.0, "side": served, "whole": whole}
         tr._check_serve_side(receive)
-        assert tr.side_events.pop() == {"type": "serve_side", "t": 3.0, "side": side, "confidence": confidence}
-    tr.serve_check = {"t": 3.0, "side": None}
-    tr._check_serve_side(0)  # receive side unclear: nothing to say
-    assert tr.side_events == [] and tr.serve_check is None
+        ev = tr.side_events.pop()
+        assert (ev["side"], ev["confidence"]) == (side, confidence)
+        assert tr.serve_check is None
+    # A court fit at the serve is trusted over the rest.
+    tr.serve_check = {"t": 3.0, "side": "near", "whole": "far", "court": True}
+    tr._check_serve_side(1)
+    assert tr.side_events.pop()["side"] == "near"
+
+
+def test_whole_serve_flight_size_change_names_the_end():
+    from vbtracer.tracker import Segment, Tracker, TrackerConfig
+    tr = Tracker(TrackerConfig())
+    for sizes, side in (([0.03 - 0.0015 * i for i in range(12)], "near"),
+                        ([0.012 + 0.0015 * i for i in range(12)], "far"),
+                        ([0.02] * 12, None)):
+        seg = Segment(id=1, rally=1, label="serve", start_t=5.0, flight_start_t=5.0)
+        seg.points = [(5.0 + 0.06 * i, 0.5, 0.4, 0.9, s) for i, s in enumerate(sizes)]
+        tr.segments = {1: seg}
+        assert tr._whole_serve_side(5.0) == side

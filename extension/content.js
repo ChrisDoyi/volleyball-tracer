@@ -756,7 +756,7 @@
     if (scoreOk) scoreOk.style.display = current.unsure && !current.unknown ? "" : "none";
     if (scoreWhy) {
       scoreWhy.textContent = current.unknown ? ""
-        : current.dropped ? "Who won the last point? Press , (near) or . (far)."
+        : current.dropped ? "Who won the last point? Press , (near) or . (far). Ignore if no point ended."
         : current.unsure ? current.reason + ". Fix it with the buttons below if it's wrong." : "";
       scoreWhy.style.display = scoreWhy.textContent ? "" : "none";
       scoreWhy.classList.toggle("vbt-score-ask", !!current.dropped && !current.unknown);

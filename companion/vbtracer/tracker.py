@@ -128,6 +128,7 @@ class TrackerConfig:
     end_serve_min_speed: float = 0.2
     serve_shrink: float = 0.8  # whole serve flight: ball size end/start below this = served from the near end
     serve_grow: float = 1.25  # ...above this = from the far end
+    serve_close_ball: float = 2.0  # short serve flight: ball this many times its size at the net = near end
     player_balls_tall: float = 8.5  # a serving player's box is about this many ball diameters tall
     # Depth is measured as distance relative to the net (1 = at the net). A side
     # only counts this far from it (wide enough to absorb a detector whose boxes
@@ -1286,7 +1287,7 @@ class Tracker:
         pts = sorted((p for s in self.segments.values() if s.flight_start_t == flight
                       for p in s.points if len(p) > 4 and p[4] > 0), key=lambda p: p[0])
         if len(pts) < 6 or pts[-1][0] - pts[0][0] < 0.3:
-            return None
+            return self._close_ball_side(pts)
         k = max(2, len(pts) // 4)
         r = float(np.median([p[4] for p in pts[-k:]]) / np.median([p[4] for p in pts[:k]]))
         if r < self.cfg.serve_shrink:
@@ -1294,6 +1295,15 @@ class Tracker:
         if r > self.cfg.serve_grow:
             return "far"
         return None
+
+    def _close_ball_side(self, pts):
+        """Too short a flight to see its size change (often just the near
+        server's toss, the serve itself read as the "receive"): a ball far
+        bigger than one at the net is right by the camera, at the near end."""
+        if len(pts) < 3 or not self.size_at_net:
+            return None
+        q = float(np.median([p[4] for p in pts])) / (self.size_at_net * self._size_scale())
+        return "near" if q >= self.cfg.serve_close_ball else None
 
     def _check_serve_side(self, receive_side: int):
         """Settle who served, once the serve flight is over: from the start of

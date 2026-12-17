@@ -128,3 +128,15 @@ def test_a_serve_with_no_rally_after_it_is_called_void():
             more = [{"type": "rally_resume", "t": 13.5}]
             tr._check_serves_real(more)
             assert more[-1] == {"type": "serve_unvoid", "t": 10.0}
+
+
+def test_a_short_serve_flight_with_a_huge_ball_is_at_the_near_end():
+    from vbtracer.tracker import Segment, Tracker, TrackerConfig
+    tr = Tracker(TrackerConfig())
+    tr.size_at_net = 0.025
+    seg = Segment(id=1, rally=1, label="serve", start_t=5.0, flight_start_t=5.0)
+    seg.points = [(5.0 + 0.016 * i, 1.7, 0.2, 0.9, 0.08) for i in range(5)]  # a toss right by the camera
+    tr.segments = {1: seg}
+    assert tr._whole_serve_side(5.0) == "near"
+    seg.points = [(5.0 + 0.016 * i, 1.7, 0.2, 0.9, 0.03) for i in range(5)]
+    assert tr._whole_serve_side(5.0) is None

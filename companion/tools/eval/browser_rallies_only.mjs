@@ -1,8 +1,6 @@
 import assert from 'node:assert/strict';
 import puppeteer from 'puppeteer-core';
-import fs from 'fs';
 const ext = process.env.VB_EXT; // copy of extension/ with http://localhost:8000/* added to content_scripts matches
-const truth = JSON.parse(fs.readFileSync(process.env.VB_TRUTH || 'truth2.json'));
 const timeout = setTimeout(() => { console.log('hard timeout'); process.exit(1); }, 170000);
 const browser = await puppeteer.launch({
   pipe: true,
@@ -18,12 +16,6 @@ await page.goto('http://localhost:8000/court2b.html');
 await sleep(1500);
 await page.evaluate(() => { const v = document.querySelector('video'); v.currentTime = 0.3; });
 await sleep(800);
-await page.evaluate(() => [...document.querySelectorAll('.vbt-btn')].find(b => b.textContent === 'Mark court').click());
-await sleep(300);
-for (const c of truth.corners) { await page.mouse.click(c[0] * 960, c[1] * 540); await sleep(120); }
-await sleep(800);
-await page.evaluate(() => [...document.querySelectorAll('.vbt-court .vbt-btn')].find(b => b.textContent.startsWith('Yes')).click());
-await sleep(300);
 await page.keyboard.press('g');
 await sleep(200);
 console.log('pill:', await pill());

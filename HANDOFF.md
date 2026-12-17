@@ -1,12 +1,12 @@
 # Volleyball Tracer: handoff notes
 
-Status as of 0.12.5 (2026-12-16). Read this first, then `README.md` (user-facing
+Status as of 0.12.5 (2026-12-16); ball speed was removed in 0.12.13. Read this first, then `README.md` (user-facing
 features and setup) and `CODEX_PROMPT.md` (the next task, ready to paste).
 
 ## What it is
 
 A training tool for Chris: thin, fading ball-path tracers drawn over YouTube
-volleyball video in Chrome, with stats (air time, ball speed, set height, rally
+volleyball video in Chrome, with stats (air time, set height, rally
 cards, clips, CSV). Footage is almost always a **fixed camera behind the end
 line**, indoors, 30 or 60 fps, from rec, club and pro games.
 
@@ -15,7 +15,7 @@ Two parts talk over a websocket (`ws://127.0.0.1:8765`):
 - `extension/`: a Chrome MV3 extension.
   - `content.js` grabs frames from the YouTube `<video>`, sends them to the
     helper, draws what comes back, and runs the UI. That covers the HUD
-    buttons, side panel, net and court marking, rally cards, clips, rallies-only
+    buttons, side panel, net marking, rally cards, clips, rallies-only
     and the keys.
   - `background.js` relays the websocket. `popup.*` holds the settings.
   - `colors.js` holds the palette, legend groups and defaults.
@@ -32,7 +32,8 @@ Two parts talk over a websocket (`ws://127.0.0.1:8765`):
   - `tracker.py`: `Tracker.update(t, candidates)` turns detections into
     events. It handles segments and flights, touches, labels, net crossings,
     rally start, end and resume, set height, and speed.
-  - `court.py`: court calibration from 4 clicked corners, plus the 3D flight
+  - `court.py` (unused since 0.12.13, see "Ball speed removed"): court
+    calibration from 4 clicked corners, plus the 3D flight
     fit (gravity and quadratic drag, Levenberg–Marquardt, start pinned to the
     previous flight's end). Also `trusted()` and `summary()`, which give the
     court lines drawn back over the video.
@@ -46,10 +47,10 @@ Two parts talk over a websocket (`ws://127.0.0.1:8765`):
   out, floor; `air_time` on touches), `label`, `trim`, `drop`.
 - `net_cross`, `height` (metres above tape), `rally_end` (`why`),
   `rally_resume`.
-- `speed`: `kmh`, `sd`, `p0`. Only sent from the 3D fit with the court marked.
-  The extension ignores speeds without `sd`.
-- `floor`: with the court marked, the ball came down onto the floor. The
-  extension stops counting touches for that rally there.
+- `speed`: `kmh`, `sd`, `p0`. Only sent with court corners, which the
+  extension no longer sends; it ignores `speed` events.
+- `floor`: with court corners, the ball came down onto the floor. The
+  extension still handles it, but it no longer comes (no corners are sent).
 - `airborne`: only in scout mode, during 8x rallies-only, meaning a ball is
   flying above the tape.
 - Other replies: `court_result` (camera summary and court lines),
@@ -57,21 +58,34 @@ Two parts talk over a websocket (`ws://127.0.0.1:8765`):
 
 ## Key design decisions
 
-- **Speed needs the marked court.** From one camera the depth scale is
-  ambiguous. The size-based speeds were 10–160 km/h on one club video, so they
-  were removed.
-  - With 4 far-half corners the camera's focal length, pose and position are
-    exact.
-  - Each flight is fitted in 3D, and only speeds whose uncertainty is at most
-    12% + 0.3 m/s are shown.
-  - The detector's box-size bias is learned from fitted flights
-    (`court_size_logs`). Small (far) balls' sizes are trusted less.
+- **Ball speed removed (0.12.13).** Chris's rule: fix speeds within 24 h or
+  scrap them. They were scrapped:
+  - Two careful court markings of the same clips put the camera 19 vs 13 m,
+    27 vs 16 m and 58 vs 32 m from the net. Serve speeds moved 15-45%
+    (130 vs 73 km/h on clip5).
+  - Codex's speed card (PR #27) showed serves at 7-82 km/h and a median
+    attack of 23 km/h; Chris saw free balls at 50 km/h and serves at 15.
+  - Earlier, size-based speeds were 10-160 km/h on one club video.
+  - Removed from the extension: speed tags on the video, speeds in the side
+    panel ("Best" now lists only the highest set), "fastest" on the rally
+    card, the CSV's `speed_kmh` column, the **Mark court** button with its
+    corner picker, check screen and court lines, and court corners in the
+    `config` message. The popup setting is now "Show set height"
+    (`showHeight`).
+  - Kept: set height (from the ball's size, no court needed).
+  - Left in place but unused: the helper's court code (`court.py`,
+    `court_snap.py`, `set_court`, `_court_physics`, `_court_serve_check`,
+    the `floor` and `speed` events), its tests and the speed eval tools. Old
+    `court:<videoId>` entries and `court` fields in remembered gyms are left
+    in storage and ignored.
+  - Only revisit with a real depth source (a second camera, or a known
+    camera height and distance typed in), checked against TV radar.
 - **Colours** (Chris's request): serve yellow `#FFD166`, set lavender
   `#C8A2FF` (it started as a setting tool), and every other touch one colour,
   `#06D6A0`. Labels from touch order are often off by one, so only serve and
   set get their own colour.
-  - With the court marked, sets and attacks are relabelled from their 3D path
-    (`Tracker._court_physics`), which also resets the side count.
+  - Sets and attacks were relabelled from their 3D path only with the court
+    marked (`Tracker._court_physics`); with speed removed, that no longer runs.
 - **Pre-analyze was removed in 0.12.** The browser must play the video to hand
   over frames, and YouTube drops quality above 2x, so a 10-minute video still
   took 5–10 minutes. Its leftover code was deleted in 0.12.1 (PR #1).
@@ -213,14 +227,14 @@ against a game before trusting it.
   - `range_server.py`: a static server with byte ranges. Chrome needs these to
     seek; Python's `http.server` can't, which looks like a jump back to 0:00.
   - `browser_rallies_only.mjs`: puppeteer test.
-    - It covers Mark court, rallies only at 8x (10 s of dead time skipped in
-      about 1.5 s, landing just before the serve), the speeds panel and the
-      H key.
+    - It covers rallies only at 8x (10 s of dead time skipped in about 1.5 s,
+      landing just before the serve) and the H key. (The court-marking
+      browser tests were deleted with the Mark court button.)
     - Setup: a copy of `extension/` with `http://localhost:8000/*` added to
       `content_scripts.matches`, `google-chrome` and `puppeteer-core`.
 - **Touch labelling** (0.12.1, extension): popup → "Label touches". `X` marks
   a touch, `Z` the end of a point, `Backspace` undoes a mark within 3 s.
-  Keys do nothing while marking a net or court. Marks are kept per video in
+  Keys do nothing while marking a net. Marks are kept per video in
   `labels:<videoId>`; "Export labels" in the popup downloads the JSON. Label
   at 0.5x for tighter timing.
 - Other numbers, from earlier work:
@@ -231,18 +245,11 @@ against a game before trusting it.
 
 ## Open issues and ideas (most important first)
 
-1. **Speeds on real footage are unverified.**
-   - Simulation looks good, but nobody has yet marked a court on a real game
-     and compared it against TV radar. VNL broadcasts show serve speed, so the
-     check is to mark the court on a VNL video, then compare 10+ serves.
-   - Real corner clicks are the main error source: 2 px of click error gives
-     about 2.5% error in the focal length. Gyms with several sports' lines
-     (clip14 has basketball and badminton lines) make corners hard to pick.
-   - Idea: snap clicks to the nearest detected line intersection (OpenCV in
-     the helper).
+1. ~~Speeds on real footage are unverified.~~ Speed was removed in 0.12.13
+   (see "Ball speed removed").
 2. **Touch counts are 1–2 too high on real games** (Chris).
-   - With the court marked, a floor contact now ends the count. Without it,
-     there is no fix yet.
+   - With the court marked, a floor contact ended the count. The court is
+     gone (0.12.13), so there is no fix yet.
    - Suspects:
      - very short "touches" (0.17–0.2 s, about 6 sightings) mid-rally; clip14
        has several, e.g. 66.13, 102.30 and 145.93 s;
@@ -254,8 +261,8 @@ against a game before trusting it.
      and clip1 28–31 s first, then score them.
    - Merged points: a 1.65 s gap at a point break kept clip5's points
      together (see `outlier_rallies.md`).
-3. **Labels without the court marked follow touch order**, so one extra touch
-   shifts every later label. Physics labels exist only with the court marked.
+3. **Labels follow touch order**, so one extra touch shifts every later
+   label. (Physics labels needed the marked court, removed in 0.12.13.)
 4. 8x scouting can stop on a ball tossed back over the net. It resumes after
    6 s at 1x. It could be tuned on real footage.
 5. **Automatic score** (0.12.2, PR #9, `extension/score.js`): starts at
@@ -272,7 +279,8 @@ against a game before trusting it.
      start 70 times in 82, so it is only a hint.
    - Rallies only keeps the score through a skip only when scout frames came
      at most 0.6 s apart (0.12.3).
-6. **Court-corner snapping** (0.12.2, PR #8, `vbtracer/court_snap.py`):
+6. **Court-corner snapping** (unused since 0.12.13; its browser tests were
+   deleted) (0.12.2, PR #8, `vbtracer/court_snap.py`):
    moves a click at most 12 px to a painted-line intersection, previews it,
    and offers "Use original clicks". Since 0.12.4 the check screen draws on
    its own layer above the player (Chris saw no yellow lines on YouTube) and
@@ -281,7 +289,7 @@ against a game before trusting it.
    (`browser_court_drag.mjs`). Synthetic: line error 27 → 2.6 px,
    serve speed error 11% → 5%. On three real 640 px stills it found nothing
    clean and kept the clicks. Unproven on real frames.
-7. **False serves** (0.12.5, `Tracker._court_serve_check`): with the court
+7. **False serves** (unused since 0.12.13: needs the court) (0.12.5, `Tracker._court_serve_check`): with the court
    marked, a dead-ball flight counts as a serve only if its trusted 3D fit
    starts within 3 m of an end line (|z| >= 6) at 0.8-4.5 m and flies toward
    the net at 6+ m/s along the court. A toss back to the server is rejected
@@ -296,6 +304,5 @@ against a game before trusting it.
    games with the tracers as a user and scores its happiness, aiming for a
    90% effective rate.
 9. Ideas:
-   - landing spots on a court map (the 3D fit already knows them);
-   - serve speed distribution per player or side;
-   - a court-marking snap and auto-suggest feature.
+   - landing spots on a court map (would need the court back, with a
+     reliable camera fit).

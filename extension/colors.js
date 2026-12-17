@@ -27,7 +27,7 @@ const VBT_DEFAULTS = {
   trailSec: 0.8, // older parts of a line fade out over this long (0 = keep whole lines)
   showLegend: true,
   showStats: true,
-  showSpeed: true, // ball speed after each touch and set height, on the video and in the side panel
+  showHeight: true, // set height above the net, on the video and in the side panel
   showCard: true, // summary card when a rally ends
   skipDead: false, // "Rallies only": skip the time between points
   avgOpen: false, // averages section of the side panel unfolded

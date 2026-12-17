@@ -1,6 +1,6 @@
 # Volleyball Tracer: handoff notes
 
-Status as of 0.12.4 (2026-12-16). Read this first, then `README.md` (user-facing
+Status as of 0.12.5 (2026-12-16). Read this first, then `README.md` (user-facing
 features and setup) and `CODEX_PROMPT.md` (the next task, ready to paste).
 
 ## What it is
@@ -263,7 +263,21 @@ Two parts talk over a websocket (`ws://127.0.0.1:8765`):
    (`browser_court_drag.mjs`). Synthetic: line error 27 → 2.6 px,
    serve speed error 11% → 5%. On three real 640 px stills it found nothing
    clean and kept the clicks. Unproven on real frames.
-7. Ideas:
+7. **False serves** (0.12.5, `Tracker._court_serve_check`): with the court
+   marked, a dead-ball flight counts as a serve only if its trusted 3D fit
+   starts within 3 m of an end line (|z| >= 6) at 0.8-4.5 m and flies toward
+   the net at 6+ m/s along the court. A toss back to the server is rejected
+   (test: `test_marked_court_does_not_take_a_toss_back_to_the_server_as_a_serve`).
+   Without the court nothing changes: Chris's "serves don't move sideways"
+   rule doesn't hold in the picture (a near server beside the camera sweeps
+   across it; 10 of 24 checked real serves moved more sideways than up/down),
+   and the size-based depth direction misread 2 of 24 real serves.
+   - Also seen in the synthetic test: a toss within 2 s of a point ending
+     joins the rally as a "dig" unless the floor contact was seen.
+8. **User-simulation agent** (Chris's plan): an agent that watches full
+   games with the tracers as a user and scores its happiness, aiming for a
+   90% effective rate.
+9. Ideas:
    - landing spots on a court map (the 3D fit already knows them);
    - serve speed distribution per player or side;
    - a court-marking snap and auto-suggest feature.

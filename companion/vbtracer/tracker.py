@@ -313,6 +313,7 @@ class Tracker:
         # that confirm or contradict it (sent with the next frame's output).
         self.serve_check = None
         self.side_events: list[dict] = []
+        self._serve_fit_cache: dict = {}
         self.current: Segment | None = None
         # Points of the current flight, across segments split at the net: the
         # flight's path doesn't change when it crosses, so fit all of it.
@@ -1366,6 +1367,27 @@ class Tracker:
         self.hidden.clear()
         self.held.clear()
 
+    def _court_serve_check(self, flight: float, pts) -> bool | None:
+        """With the court marked, the 3D fit says where a flight started and
+        where it went. A serve starts near an end line at hitting height and
+        flies toward the net; a ball thrown back to the server from the court
+        doesn't. None when there is no court or the fit isn't sure."""
+        cam = self.court_cam
+        if cam is None or len(pts) < 12:
+            return None
+        key = (flight, len(pts))
+        cache = self._serve_fit_cache
+        if cache.get("key") == key:
+            return cache["ok"]
+        fit = court.fit_flight(cam, pts, flight, size_scale=self._court_size_scale())
+        ok = None
+        if court.trusted(fit, cam):
+            x, y, z = fit.p0
+            vz = fit.v0[2]
+            ok = bool(abs(z) >= 6.0 and 0.8 <= y <= 4.5 and z * vz < 0 and abs(vz) >= 6.0)
+        self._serve_fit_cache = {"key": key, "ok": ok}
+        return ok
+
     def _serve_like(self, flight: float) -> bool:
         cfg = self.cfg
         segs = [s for s in self.segments.values() if s.flight_start_t == flight]
@@ -1379,6 +1401,9 @@ class Tracker:
         min_speed = cfg.end_serve_min_speed if self.end_net is not None else cfg.serve_min_speed
         if path / dur < min_speed:
             return False
+        court_says = self._court_serve_check(flight, pts)
+        if court_says is not None:
+            return court_says
         crossed = any(s.end_reason == "net" for s in segs)
         if self.net is not None:
             return crossed
@@ -1444,6 +1469,11 @@ class Tracker:
 
     def _serve_origin(self, flight, points):
         """Estimate the side at the first sighting from the end-line depth fit."""
+        # With the court marked the 3D fit knows which end the serve came from:
+        # trust it first (the size-based depth below is unsure on 1 serve in 3).
+        side = self._court_serve_origin(flight, points)
+        if side:
+            return side, "clear calibrated flight"
         line = self._q_line(points, flight, max_age=0.24)
         margin = max(0.18, self.cfg.end_touch_margin)
 

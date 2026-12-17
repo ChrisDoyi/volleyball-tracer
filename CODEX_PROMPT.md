@@ -1,7 +1,7 @@
 # Prompt for Codex (paste everything below the line)
 
-This prompt is updated with every release. Current version: 0.12.2
-(adds the automatic score and court-corner snapping).
+This prompt is updated with every release. Current version: 0.12.5
+(with the court marked, a toss back to the server isn't a serve).
 
 ---
 
@@ -31,7 +31,7 @@ volleyball video, filmed from a fixed camera behind the end line.
 - Don't download or run the VolleyVision model, and don't fetch YouTube video.
   Work from the saved detections on `test-data` and from synthetic video
   (`companion/tools/eval/make_court_video.py`).
-- Keep all of `cd companion && python -m pytest -q` passing (68 tests, plus `node companion/tools/eval/score_rules.test.cjs`). Add
+- Keep all of `cd companion && python -m pytest -q` passing (76 tests, plus `node companion/tools/eval/score_rules.test.cjs`). Add
   tests for what you change.
 - Commit as `ChrisDoyi <107819380+ChrisDoyi@users.noreply.github.com>`. Work on
   a new branch, `codex/<topic>`, and open a PR into `main`. Don't push to
@@ -42,30 +42,31 @@ volleyball video, filmed from a fixed camera behind the end line.
 
 ## Tasks, in order
 
-1. **Keep the score through Rallies only.** Since PR #9, frames
-   aren't fed to the score while fast-forwarding (`!ff` in the result
-   handler). When 1x tracking resumes, the jump in video time past
-   `scoreCoverage + 1.5` adds an "untracked video" gap, so the score turns
-   to "?" for the rest of the video after the first skip. Chris uses Rallies
-   only most of the time, so this makes the score useless for him.
-   - Treat skipped time as covered when the skip started after a
-     `rally_end` and stopped on a ball the scout found that then became a
-     confirmed `serve_start`. Otherwise (the scout ran past a whole rally,
-     the viewer pressed `]`, a manual seek) keep the gap.
-   - Test: extend `browser_score.mjs` (or `browser_rallies_only.mjs`) to
-     play synthetic video with Rallies only on, and check the score stays a
-     number across a skip and shows the right total at the end.
+1. **Check the court-based serve filter on real clips, and stop toss-backs
+   joining the rally.** 0.12.5 (`Tracker._court_serve_check`) rejects a
+   dead-ball flight as a serve when the marked court's 3D fit says it didn't
+   start near an end line at hitting height flying toward the net. It is
+   only tested on synthetic video.
+   - Mark corners by eye on 3+ clips (from `frames/`), replay with the court
+     set, and report serves before and after with the dropped ones (clip,
+     time) so Chris can check them on YouTube.
+   - Related, seen in synthetic video: a toss back to the server within 2 s
+     of the ball being lost joins the rally as a "dig" unless the floor
+     contact was seen. With the court marked, a flight that starts far from
+     where the previous one was lost (further than the ball could have
+     travelled) should start a dead ball instead. Add a test.
 
-2. **Fewer unsure serves.** 60 of 153 serves on the 19 clips had no clear
-   side ("ambiguous" or "insufficient depth" in `_serve_origin`), and one is
-   enough to turn the score to "?" until the viewer sets it.
-   - Break the 60 down by reason and look at why (first sighting near the
-     net, toss seen too briefly, size noise on far serves).
-   - Try using more of the serve's first flight than 0.24 s, and, with the
-     court marked, the 3D fit's start point (the side is then exact).
-   - Never trade unsure for wrong: report right, wrong and unsure on the
-     checked stills (`serve_stills.json`) before and after. Keep a change
-     only if wrong stays at 0.
+2. **Measure the real 8x frame spacing.** `scout_skips.py` shows Rallies
+   only skips 3 of 111 rallies whole when scout frames come 0.4 s of video
+   apart, and 7 at 0.8 s. Since 0.12.3 the score is only kept through a skip
+   when frames were at most 0.6 s apart. Nobody knows the real spacing on
+   Chris's Mac.
+   - Record the video-time gap between scout frames during each skip and show
+     the median in the debug view and in the status line after the skip
+     ("Skipped 14 s · frames every 0.5 s").
+   - If the helper can't keep up, try sending smaller scout frames (scout
+     only needs a ball above the tape) and report the spacing before and
+     after on synthetic video.
 
 3. **Score Chris's hand labels** (only if Chris has attached a labels file
    to this message; otherwise skip).
@@ -83,7 +84,7 @@ volleyball video, filmed from a fixed camera behind the end line.
 - Each PR link, branch name, and the files changed.
 - `pytest` output (pass and fail counts), and the browser test output if
   the extension changed.
-- Task 1: the browser test output with Rallies only on.
-- Task 2: unsure serves by reason, and right/wrong/unsure before and after.
+- Task 1: serves before and after per clip, the dropped ones, and the new test.
+- Task 2: the spacing shown on synthetic video, before and after.
 - Task 3, if done: the per-clip scores and the proposed rule with its effect.
 - Anything you weren't sure about or left unfinished.

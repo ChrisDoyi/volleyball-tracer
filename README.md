@@ -1,5 +1,7 @@
 # Volleyball Tracer
 
+[How to use Volleyball Tracer](HOW_TO_USE.md) covers setup, scoring, and replay.
+
 Draws thin ball-path tracers over volleyball videos on YouTube while you watch,
 coloured by touch type (serve yellow, set lavender, every other touch one
 shared colour), fading after the next contact or net crossing. Shows air time

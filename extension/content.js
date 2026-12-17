@@ -13,6 +13,7 @@
   let courtLayer = null; // top layer for marking the court, above YouTube's own overlays
   let courtCtx = null;
   let hud = null;
+  let verEl = null;
   let side = null;
   let statusEl = null;
 
@@ -535,6 +536,10 @@
     container.appendChild(courtLayer);
     courtCtx = courtLayer.getContext("2d");
 
+    // Version, always shown top left, so an old install is never used by accident.
+    verEl = el("div", "vbt-version", `v${chrome.runtime.getManifest().version}`);
+    container.appendChild(verEl);
+
     hud = el("div", "vbt-hud");
     statusEl = el("span", "vbt-pill");
     const netBtn = el("button", "vbt-btn", "Set net");
@@ -617,8 +622,8 @@
     ffPending = null;
     stopChoosing();
     closeClipBox();
-    for (const n of [canvas, courtLayer, hud, side, netAsk, cardEl, courtBox]) n && n.remove();
-    courtLayer = courtCtx = null;
+    for (const n of [canvas, courtLayer, verEl, hud, side, netAsk, cardEl, courtBox]) n && n.remove();
+    courtLayer = courtCtx = verEl = null;
     video = canvas = ctx = hud = side = statusEl = netAsk = cardEl = skipBtn = courtBox = null;
     scorePanel = scoreText = scoreWhy = scoreOk = null;
     netAskText = netYesBtn = netNoBtn = null;
@@ -2204,9 +2209,10 @@
   // ------------------------------------------- rallies only (skip dead time)
   // Readings no player could hit (a set at 90 km/h): leave them out. The
   // helper only sends speeds its 3D fit is sure of, so this rarely fires.
-  const MAX_KMH = { set: 70, receive: 100, dig: 110, free: 100, serve: 140, attack: 150, block: 150 };
+  const MAX_KMH = { set: 60, receive: 100, dig: 110, free: 70, serve: 140, attack: 150, block: 150 };
+  const MIN_KMH = { serve: 25, attack: 30 }; // slower than this is a misread toss or tip
   function plausibleKmh(label, kmh) {
-    if (kmh == null || kmh > (MAX_KMH[label] || 150)) return undefined;
+    if (kmh == null || kmh > (MAX_KMH[label] || 150) || kmh < (MIN_KMH[label] || 0)) return undefined;
     return kmh;
   }
 

@@ -789,11 +789,31 @@ class Tracker:
             self.court_size_logs = self.court_size_logs[-21:]
         if not court.trusted(fl, cam):
             return
+        if not self._speed_cross_checks(cam, pts, flight, fl):
+            return
         events.append({
             "type": "speed", "seg": segs[0].id, "flight": flight, "label": seg.label, "t": round(t_end, 3),
             "kmh": round(fl.speed * 3.6), "sd": round(fl.speed_sd * 3.6, 1),
             "p0": [round(float(v), 2) for v in fl.p0],
         })
+
+    def _speed_cross_checks(self, cam, pts, flight, fl) -> bool:
+        """A second, independent fit must agree before a speed is shown.
+
+        The main fit leans on the ball's size for depth. Refit the same
+        sightings with no sizes, so depth comes only from how gravity bends
+        the path. A wrong corner click, a wrong focal length or a detector
+        that boxes the ball too big moves the two fits apart: then hide the
+        speed rather than show a wrong one.
+        """
+        bare = [(p[0], p[1], p[2], p[3], 0.0) for p in pts]
+        alt = court.fit_flight(cam, bare, flight)
+        if alt is None or alt.rms_px > 4.0:
+            return False
+        # Too unsure to confirm anything (a short flight bends too little).
+        if alt.speed_sd > 0.1 * alt.speed + 0.5:
+            return False
+        return abs(alt.speed - fl.speed) <= 0.15 * fl.speed + 1.0
 
     def _report_height(self, seg: Segment, events):
         flight = seg.flight_start_t

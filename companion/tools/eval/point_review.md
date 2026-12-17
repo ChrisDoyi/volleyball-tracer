@@ -1,24 +1,19 @@
-# Point review at 1280 pixels
+# Point review
 
-Run `python point_review.py sheets` with VB_TESTDATA pointing at the data
-directory and VBRES set to 1280. Each tile covers two seconds, with measured
-points over the still at the beginning of the interval.
+Run `python point_review.py sheets` with VB_TESTDATA pointing at data and
+VBRES set to 1280. Each tile shows the still at the start of two seconds of
+observed points. Run `python point_report.py` for the proposed resolutions.
 
-This is a draft annotation set. Rows include possible rallies, including
-play already underway at the start of the clip. A null time means the
-boundary was outside the clip or could not be identified. Times are in
-clip seconds. Decimal serve times usually identify the tracker's first
-sighting, which can differ from hand contact. Whole seconds are estimates.
-End times estimate the transition to dead ball from the path and player
-positions. Do not use these as frame-level labels.
+Rows include possible rallies. Null server means the exchange itself is
+unclear. Missing counts non-null serves with no start in serve_truth.json
+within 2.5 seconds, including both endpoints. The same window resolves
+each previously undecided start independently. Two starts can match one
+serve, as at 155.4 and 157.2667 in clip 15. False here means unmatched,
+including when evidence is inconclusive.
 
-The next reviewed serve supplies the previous winner where continuity
-appears clear. The score also supplies evidence in clip 1. Clip 5 has
-abrupt edits, including a huddle at 44 s and play at 46 s. Its next visible
-server need not be the winner of the previous visible exchange.
-
-Unmatched means no observed serve start within one second of an estimated
-start. Guessed missed-serve events do not count. A partial rally with no
-visible start is excluded from that column. An unmatched candidate is
-not necessarily a tracker miss. Clip 18 has no confirmed serve in the
-prior review and its candidate rows especially need a second look.
+Times are seconds within the clip. Serve timestamps from the earlier
+review can differ from contact. Other starts use the preceding still or
+visible launch path. Ends are approximate. Confidence describes the server.
+Winners are mechanically shifted from the next server, even across edits,
+and are null on the final row. The abrupt cuts in clip 5 and the low
+confidence in clip 18 warrant review before scoring.

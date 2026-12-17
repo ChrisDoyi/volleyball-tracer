@@ -9,6 +9,9 @@ def test_point_review_preserves_confirmed_serves():
     for clip, data in truth.items():
         rows = data["rallies"]
         assert all(a["end_t"] < b["serve_t"] for a, b in zip(rows, rows[1:]))
+        assert rows[-1]["winner"] is None
+        assert all(a["winner"] == b["server"] for a, b in zip(rows, rows[1:]))
+        assert all(r["confidence"] in ("sure", "likely", "guess") for r in rows)
         for s in serves[clip]["serves"]:
             if s["real"]:
-                assert (s["t"], s["side"]) in [(r["serve_t"], r["server"]) for r in rows]
+                assert any(abs(s["t"] - r["serve_t"]) < .01 and s["side"] == r["server"] for r in rows)

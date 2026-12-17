@@ -127,6 +127,24 @@ Two parts talk over a websocket (`ws://127.0.0.1:8765`):
 - **Constraint:** the third-party VolleyVision `.pt` model only runs on Chris's
   machines. Analysing its saved output (the `test-data` branch) is fine.
 
+### Optional: serve check with the action model (0.12.11)
+
+The helper can check each serve the tracker finds against VolleyVision's
+action model (YOLOv8m, classes block, defense, serve, set, spike), which runs
+on 4 frames from just before each serve. With it, a "serve" with no player in
+a serving pose that never crossed the net is skipped by the score, and the
+server's height (near end = tall, far end = short) is one more serving-side
+reading. Without the file, nothing changes. To turn it on, on the Mac:
+
+1. Open https://github.com/shukkkur/VolleyVision/tree/main/Stage%20II%20-%20Players%20%26%20Actions/actions/yV8_medium
+   and download the weights file (`best.pt`, in `weights/` if there is such a folder).
+2. Save it as `~/Downloads/volleyball-tracer/companion/models/volleyvision_actions.pt`.
+3. Restart the helper. Its log says "Serve check with the action model: on".
+
+It is untested on real end-line video: the model's author says it is
+undertrained on views other than broadcast. Check the log's serve_pose events
+against a game before trusting it.
+
 ## Chris's preferences
 
 - Accuracy over gimmicks. "If you can't measure it accurately it's not worth

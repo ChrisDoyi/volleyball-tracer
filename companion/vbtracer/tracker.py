@@ -128,6 +128,7 @@ class TrackerConfig:
     end_serve_min_speed: float = 0.2
     serve_shrink: float = 0.8  # whole serve flight: ball size end/start below this = served from the near end
     serve_grow: float = 1.25  # ...above this = from the far end
+    player_balls_tall: float = 8.5  # a serving player's box is about this many ball diameters tall
     # Depth is measured as distance relative to the net (1 = at the net). A side
     # only counts this far from it (wide enough to absorb a detector whose boxes
     # run 10-15% big or small, so a setter at the net isn't put on the wrong side)...
@@ -316,6 +317,7 @@ class Tracker:
         self.serve_check = None
         self.serve_watch = None  # the current serve and what followed it (see _check_serves_real)
         self.voided = None  # time of the last serve called void, until the next serve
+        self.serve_poses: dict[float, dict] = {}  # serve time -> what the optional action model saw
         self.side_events: list[dict] = []
         self._serve_fit_cache: dict = {}
         self.current: Segment | None = None
@@ -921,7 +923,9 @@ class Tracker:
             elif kind == "rally_end":
                 n = len(set(st["segs"].values()))
                 self.voided = None
-                if n == 2 or (n == 1 and st["cross"] == 0):
+                pose = self.serve_poses.get(round(st["t"], 3), {})
+                no_server = pose.get("ran") and not pose.get("seen")
+                if n == 2 or (n == 1 and st["cross"] == 0) or (no_server and st["cross"] == 0):
                     out.append({"type": "serve_void", "t": st["t"], "flights": n})
                     self.voided = st["t"]
                 st = None
@@ -1250,6 +1254,26 @@ class Tracker:
         return keep
 
     # ------------------------------------------------------- ball in play?
+    def note_serve_pose(self, t: float, pose: dict):
+        """What the optional action model saw around the serve at t (see
+        Session.serve_pose): a player in a serving pose, and how tall."""
+        self.serve_poses = {k: v for k, v in self.serve_poses.items() if t - k < 120}
+        self.serve_poses[round(t, 3)] = pose
+
+    def _pose_side(self, t: float):
+        """Near or far end, from how tall the serving player is: about nine
+        balls tall, so compare with a player standing at the net."""
+        pose = self.serve_poses.get(round(t, 3))
+        if not pose or not pose.get("seen") or not self.size_at_net:
+            return None
+        at_net = self.size_at_net * self._size_scale() * self.cfg.player_balls_tall
+        q = pose["h"] / at_net
+        if q > self.cfg.serve_grow:
+            return "near"
+        if q < self.cfg.serve_shrink:
+            return "far"
+        return None
+
     def _whole_serve_side(self, flight: float):
         """Which end the serve came from, by how the ball's size changed over
         the whole serve flight (to the receive). A ball served from the near
@@ -1285,7 +1309,7 @@ class Tracker:
         if check.get("court") and check["side"]:
             side, why = check["side"], "court fit"
         else:
-            votes = [v for v in (check["side"], whole, receive) if v]
+            votes = [v for v in (check["side"], whole, receive, self._pose_side(check["t"])) if v]
             if not votes:
                 side, why = None, "no reading"
             elif len(set(votes)) == 1:

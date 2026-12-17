@@ -8,6 +8,7 @@
 
 from __future__ import annotations
 
+import logging
 import math
 
 import cv2
@@ -173,3 +174,56 @@ def make_detector(kind: str = "auto", model: str | None = None, device=None):
         if kind == "yolo" or model:
             raise SystemExit("This needs the AI add-on: run  pip install ultralytics  (the start script does it for you).")
         return MotionDetector()
+
+
+# Optional: VolleyVision's action model (YOLOv8m; classes block, defense,
+# serve, set, spike), from the same research project as the ball model. Not
+# downloaded automatically: put the weights file at companion/models/
+# volleyvision_actions.pt (see HANDOFF.md). Without it nothing changes.
+ACTIONS_MODEL_NAME = "volleyvision_actions.pt"
+
+
+def actions_model_path() -> str:
+    import os
+
+    here = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    return os.path.join(here, "models", ACTIONS_MODEL_NAME)
+
+
+class ActionDetector:
+    """Finds players in a serving pose. Called only on a few frames around each
+    serve the tracker finds, so its cost doesn't matter."""
+
+    def __init__(self, model_path: str, conf: float = 0.35, device=None):
+        from ultralytics import YOLO  # optional dependency
+
+        self.model = YOLO(model_path)
+        self.conf = conf
+        self.device = device
+        names = getattr(self.model, "names", {}) or {}
+        self.serve_class = next((i for i, n in names.items() if str(n).lower().startswith("serv")), None)
+        if self.serve_class is None:
+            raise ValueError("this model has no 'serve' class")
+
+    def __call__(self, frame_bgr: np.ndarray) -> list[dict]:
+        """Serving players: centre x, y and box width, height, as fractions of
+        the frame, with the model's confidence."""
+        h, w = frame_bgr.shape[:2]
+        res = self.model.predict(frame_bgr, conf=self.conf, classes=[self.serve_class], verbose=False,
+                                 device=self.device)[0]
+        return [{"x": cx / w, "y": cy / h, "w": bw / w, "h": bh / h, "conf": float(c)}
+                for (cx, cy, bw, bh), c in zip(res.boxes.xywh.tolist(), res.boxes.conf.tolist())]
+
+
+def make_action_detector(device=None):
+    """The action model if its weights are installed (and ultralytics is), else None."""
+    import os
+
+    path = actions_model_path()
+    if not os.path.exists(path):
+        return None
+    try:
+        return ActionDetector(path, device=device or best_device())
+    except Exception as exc:  # a broken or wrong file must not stop the helper
+        logging.getLogger("vbtracer").warning("Action model not used: %s", exc)
+        return None

@@ -34,7 +34,6 @@
   let rallyLog = [];
   let statsLog = {};
   let touchLog = []; // every touch this video (live), for "highest set" and the CSV export
-  const CATCH_UP_MS = 160; // a late-confirmed flight draws in over this long
   const PEAK_TAG_SEC = 1.6; // how long a set's height stays on the video
   let replay = null; // { until, rate } while a rally replays in slow motion
   const FF_RATE = 2; // ] mid-rally: speed while the current point plays out (still tracked)
@@ -230,6 +229,7 @@
         observeScore(msg.t, msg.events || []);
       }
       seqTarget.delete(msg.seq);
+      if (!request?.scout && msg.t != null) store.lastFrameT = msg.t; // newest frame the helper answered
       applyEvents(msg.events || [], store);
       setStatus();
     }
@@ -342,18 +342,12 @@
           break;
         case "point": {
           const s = store.segments.get(id);
-          if (s && ev.pred) s.pts.push({ t: ev.t, x: ev.x, y: ev.y, pred: true });
-          else if (s) {
-            // A real sighting replaces the guess for the same moment.
-            s.pts = s.pts.filter((q) => !(q.pred && Math.abs(q.t - ev.t) < 1e-4));
-            s.pts.push({ t: ev.t, x: ev.x, y: ev.y });
-            s.realT = Math.max(s.realT ?? -Infinity, ev.t);
-          }
+          if (s) VBT_TRACER.addPoint(s, ev);
           break;
         }
         case "segment_end": {
           const s = store.segments.get(id);
-          if (s) s.end = ev.t;
+          if (s) VBT_TRACER.endSegment(s, ev);
           if (!ralliesFrozen(store)) {
             // When the ball was last seen in this rally (clips end just after).
             const list = store === live ? rallyLog : store.rallies;
@@ -1168,67 +1162,7 @@
     sendFrame(t, live);
   }
 
-  // ------------------------------------------------------- smooth flights
-  // A ball in flight follows a smooth arc, so each flight is drawn as a
-  // least-squares curve through its detections instead of joining the dots.
-  function polyfit(ts, vs, deg, ws) {
-    const n = deg + 1;
-    const A = Array.from({ length: n }, () => new Array(n).fill(0));
-    const b = new Array(n).fill(0);
-    for (let k = 0; k < ts.length; k++) {
-      const pw = [1];
-      for (let i = 1; i < n; i++) pw.push(pw[i - 1] * ts[k]);
-      const w = ws ? ws[k] : 1;
-      for (let i = 0; i < n; i++) {
-        b[i] += w * pw[i] * vs[k];
-        for (let j = 0; j < n; j++) A[i][j] += w * pw[i] * pw[j];
-      }
-    }
-    // Gaussian elimination with partial pivoting.
-    for (let c = 0; c < n; c++) {
-      let piv = c;
-      for (let r = c + 1; r < n; r++) if (Math.abs(A[r][c]) > Math.abs(A[piv][c])) piv = r;
-      [A[c], A[piv]] = [A[piv], A[c]];
-      [b[c], b[piv]] = [b[piv], b[c]];
-      if (Math.abs(A[c][c]) < 1e-12) return null;
-      for (let r = c + 1; r < n; r++) {
-        const f = A[r][c] / A[c][c];
-        for (let j = c; j < n; j++) A[r][j] -= f * A[c][j];
-        b[r] -= f * b[c];
-      }
-    }
-    const x = new Array(n).fill(0);
-    for (let i = n - 1; i >= 0; i--) {
-      let v = b[i];
-      for (let j = i + 1; j < n; j++) v -= A[i][j] * x[j];
-      x[i] = v / A[i][i];
-    }
-    return x;
-  }
-
-  function fitFlight(segs, now) {
-    const pts = [];
-    // Guessed points (ball hidden, kept on its gravity path) don't shape the curve.
-    for (const s of segs) for (const p of s.pts) if (p.t <= now + 0.02 && !p.pred) pts.push(p);
-    pts.sort((a, b) => a.t - b.t);
-    if (pts.length < 2) {
-      const p = pts[0] || { x: 0, y: 0 };
-      return () => [p.x, p.y];
-    }
-    const t0 = pts[0].t;
-    const ts = pts.map((p) => p.t - t0);
-    const span = ts[ts.length - 1];
-    const degY = pts.length >= 4 && span >= 0.12 ? 2 : 1;
-    const degX = pts.length >= 8 && span >= 0.4 ? 2 : 1;
-    // Pin the curve to the contact points so consecutive flights join up.
-    const ended = segs.some((s) => s.end != null && s.end <= now) && segs.every((s) => s.end != null);
-    const ws = pts.map((_, i) => (i === 0 || (ended && i === pts.length - 1) ? 15 : 1));
-    const cx = polyfit(ts, pts.map((p) => p.x), degX, ws);
-    const cy = polyfit(ts, pts.map((p) => p.y), degY, ws);
-    if (!cx || !cy) return (t) => [pts[0].x, pts[0].y];
-    const ev = (c, t) => c.reduce((acc, v, i) => acc + v * Math.pow(t, i), 0);
-    return (t) => [ev(cx, t - t0), ev(cy, t - t0)];
-  }
+  const { fitFlight } = VBT_TRACER;
 
   // ------------------------------------------------------------------- draw
   function contentRect() {
@@ -1304,20 +1238,14 @@
       const k = pieceOf(s);
       if (!fits.has(k)) fits.set(k, fitFlight(flightPts.get(k), now));
       const fit = fits.get(k);
-      const last = s.pts[s.pts.length - 1];
-      // Open live segments run slightly ahead of the last detection to stay on the ball.
-      // While the ball is hidden (behind a player at a touch) the line stops at
-      // the last real sighting instead of following a guessed path through
-      // their body. Once the touch is found, it runs to the touch point.
-      const ahead = store === live && s.end == null ? 0.04 : 0;
-      const lastReal = s.realT ?? last.t;
-      let t1 = Math.min(now, s.end != null ? s.end : lastReal + ahead);
-      // A flight the helper confirmed late (after a touch it waits for a few
-      // sightings) sweeps in over a moment instead of popping in whole.
-      if (store === live && s.shownAt != null) {
-        const grow = (performance.now() - s.shownAt) / CATCH_UP_MS;
-        if (grow < 1) t1 = Math.min(t1, s.pts[0].t + Math.max(0, t1 - s.pts[0].t) * grow);
-      }
+      // Open live lines run on to the ball; a line stops at the last sighting
+      // while the ball is hidden (behind a player at a touch) instead of
+      // following a guessed path through their body.
+      const t1 = VBT_TRACER.lineEnd(s, fit, now, {
+        live: store === live,
+        lastFrameT: store === live ? store.lastFrameT : null,
+        wallMs: performance.now(),
+      });
       // Comet tail: the newest part is solid, older parts fade with age.
       const trail = settings.trailSec > 0 ? settings.trailSec : 0;
       const hold = trail * 0.3;

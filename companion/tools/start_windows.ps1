@@ -17,20 +17,28 @@ function Fail($msg) {
 }
 
 # ---------------------------------------------------------------- update
-$zip = Get-ChildItem (Join-Path $env:USERPROFILE 'Downloads') -Filter 'volleyball-tracer-prototype*.zip' -ErrorAction SilentlyContinue |
+$dryRun = $args.Count -eq 1 -and $args[0] -eq '--dry-run'
+$zip = Get-ChildItem -File (Join-Path $env:USERPROFILE 'Downloads') -Filter 'volleyball-tracer-prototype*.zip' -ErrorAction SilentlyContinue |
     Sort-Object LastWriteTime -Descending | Select-Object -First 1
 $marker = Join-Path $root '.updated'
 if ($zip -and (-not (Test-Path $marker) -or $zip.LastWriteTime -gt (Get-Item $marker).LastWriteTime)) {
+    if ($dryRun) {
+        Write-Host "Would install $($zip.Name), keeping companion\.venv and companion\models."
+        exit 0
+    }
     Write-Host "Installing update from $($zip.Name)..."
     $tmp = Join-Path $env:TEMP ('vbt-' + [guid]::NewGuid())
     try {
-        Expand-Archive -Path $zip.FullName -DestinationPath $tmp -Force -ErrorAction Stop
+        Expand-Archive -LiteralPath $zip.FullName -DestinationPath $tmp -Force -ErrorAction Stop
         $src = Join-Path $tmp 'volleyball-tracer'
-        if (Test-Path (Join-Path $src 'companion')) {
-            robocopy $src $root /E /NFL /NDL /NJH /NJS /NP | Out-Null
+        if (Test-Path -LiteralPath (Join-Path $src 'companion\tools\start_windows.ps1') -PathType Leaf) {
+            robocopy $src $root /E /NFL /NDL /NJH /NJS /NP /XD .venv models .git /XF .updated | Out-Null
             if ($LASTEXITCODE -ge 8) { throw "copy failed ($LASTEXITCODE)" }
-            Set-Content -Path $marker -Value (Get-Date -Format o)
-            Remove-Item $tmp -Recurse -Force
+            Set-Content -LiteralPath $marker -Value (Get-Date -Format o) -ErrorAction Stop
+            if ($zip.LastWriteTime -gt (Get-Item -LiteralPath $marker).LastWriteTime) {
+                (Get-Item -LiteralPath $marker).LastWriteTime = $zip.LastWriteTime
+            }
+            Remove-Item -LiteralPath $tmp -Recurse -Force
             Write-Host "Updated. The tracer in Chrome reloads itself (if it says it's out of date, click reload on it in chrome://extensions)."
             & powershell -NoProfile -ExecutionPolicy Bypass -File (Join-Path $PSScriptRoot 'start_windows.ps1') @argv
             exit $LASTEXITCODE
@@ -39,8 +47,13 @@ if ($zip -and (-not (Test-Path $marker) -or $zip.LastWriteTime -gt (Get-Item $ma
     } catch {
         Write-Host "Couldn't install the update ($_); starting the version you have."
     }
-    Set-Content -Path $marker -Value (Get-Date -Format o)
-    if (Test-Path $tmp) { Remove-Item $tmp -Recurse -Force -ErrorAction SilentlyContinue }
+    if (Test-Path -LiteralPath $tmp) { Remove-Item -LiteralPath $tmp -Recurse -Force -ErrorAction SilentlyContinue }
+}
+
+if ($dryRun) {
+    if ($zip) { Write-Host "No update. $($zip.Name) is not newer than .updated." }
+    else { Write-Host "No matching zip in Downloads." }
+    exit 0
 }
 
 # ----------------------------------------------------------------- Python

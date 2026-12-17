@@ -165,7 +165,12 @@ VBRES=1280 VB_TESTDATA=/path/to/testdata/data \
 Download the new zip and leave it in Downloads. On the Mac, press Ctrl+C in
 the helper's Terminal window, then the up arrow and Enter to run the start
 command again. On Windows, close the helper window and double-click
-`start_helper_windows.bat` again. It installs the newest zip from Downloads over your folder and starts.
+`start_helper_windows.bat` again. It checks the newest
+`%USERPROFILE%\Downloads\volleyball-tracer-prototype*.zip` and installs it
+if the project has no `.updated` marker or the zip is newer. It keeps
+`companion\.venv` and `companion\models`. Only download updates you trust.
+Run `companion\start_helper_windows.bat --dry-run` from the project folder
+to check the selection without unpacking the zip or starting the helper.
 The tracer in Chrome notices the new version and reloads itself, along with the
 YouTube tab. (Updates before this one still need the extension's reload button
 in chrome://extensions once.)

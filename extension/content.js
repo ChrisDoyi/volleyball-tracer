@@ -36,6 +36,7 @@
   let rallyLog = [];
   let statsLog = {};
   let touchLog = []; // every touch this video (live), for "fastest" and the CSV export
+  const CATCH_UP_MS = 160; // a late-confirmed flight draws in over this long
   const SPEED_TAG_SEC = 1.6; // how long a touch's speed stays on the video
   let replay = null; // { until, rate } while a rally replays in slow motion
   const FF_RATE = 2; // ] mid-rally: speed while the current point plays out (still tracked)
@@ -349,6 +350,7 @@
             start: ev.t,
             flight: ev.flight ?? ev.seg,
             piece: ev.part,
+            shownAt: performance.now(),
           });
           if (!ralliesFrozen(store)) {
             noteRally(store === live ? rallyLog : store.rallies, ev);
@@ -1954,7 +1956,13 @@
       // their body. Once the touch is found, it runs to the touch point.
       const ahead = store === live && s.end == null ? 0.04 : 0;
       const lastReal = s.realT ?? last.t;
-      const t1 = Math.min(now, s.end != null ? s.end : lastReal + ahead);
+      let t1 = Math.min(now, s.end != null ? s.end : lastReal + ahead);
+      // A flight the helper confirmed late (after a touch it waits for a few
+      // sightings) sweeps in over a moment instead of popping in whole.
+      if (store === live && s.shownAt != null) {
+        const grow = (performance.now() - s.shownAt) / CATCH_UP_MS;
+        if (grow < 1) t1 = Math.min(t1, s.pts[0].t + Math.max(0, t1 - s.pts[0].t) * grow);
+      }
       // Comet tail: the newest part is solid, older parts fade with age.
       const trail = settings.trailSec > 0 ? settings.trailSec : 0;
       const hold = trail * 0.3;

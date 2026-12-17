@@ -2112,10 +2112,9 @@ class Tracker:
     def _confirm(self, tent, events):
         self._backfill(tent)
         t0 = tent.points[0][0]
-        if self.in_play and self.segments:
-            recent = [p[0] for seg in list(self.segments.values())[-4:] for p in seg.points if p[0] < t0]
-            if recent and t0 - max(recent) >= 1.5:
-                events.append({"type": "score_gap", "t": max(recent), "why": "lost ball within rally"})
+        # (A ball lost for a moment mid-rally used to put a "?" on the score
+        # here. A gap shorter than rally_gap can't hide a whole point, and on
+        # the 19 test clips none of those 25 "?"s marked a missed point.)
         if not self.in_play:
             # Dead ball: track it quietly; it is only shown if it turns out to be a serve.
             label = "serve"

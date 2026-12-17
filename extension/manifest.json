@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Volleyball Tracer",
-  "version": "0.12.9",
+  "version": "0.12.10",
   "description": "Draws ball-path tracers over volleyball videos on YouTube, coloured by touch type.",
   "permissions": ["storage", "unlimitedStorage"],
   "host_permissions": ["http://localhost/*", "http://127.0.0.1/*"],

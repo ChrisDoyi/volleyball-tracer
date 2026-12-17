@@ -7,7 +7,15 @@ const VBT_SCORE = (() => {
   function at(time, observations, changes) {
     const score = { near: 0, far: 0, unsure: false, pending: false, confidence: "", reason: "", dropped: false };
     let previousServe = false;
-    const events = [...observations, ...changes].filter(e => e.t <= time + 1e-6 && e.type !== "serve_side")
+    // A "serve" the tracker later called void (a ball passed around between
+    // points: no rally followed) is skipped, unless the rally resumed after all.
+    const known = observations.filter(e => e.t <= time + 1e-6);
+    const near = (list, t) => list.some(v => Math.abs(v.t - t) < 0.05);
+    const voids = known.filter(e => e.type === "serve_void");
+    const unvoids = known.filter(e => e.type === "serve_unvoid");
+    const isVoid = (e) => near(voids, e.t) && !near(unvoids, e.t);
+    const events = [...observations, ...changes].filter(e => e.t <= time + 1e-6 && e.type !== "serve_side" &&
+      e.type !== "serve_void" && e.type !== "serve_unvoid" && !(e.type === "serve_start" && isVoid(e)))
       .sort((a, b) => a.t - b.t);
     // The first touch after a serve names the server too (see the tracker).
     const checks = observations.filter(e => e.type === "serve_side" && e.t <= time + 1e-6);

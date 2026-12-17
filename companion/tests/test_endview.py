@@ -304,3 +304,33 @@ def test_marked_court_sees_the_ball_hit_the_floor(monkeypatch):
     kill_lands = touches[4][0]
     assert floors and abs(floors[0] - kill_lands) < 0.1, (floors, kill_lands)
     assert all(abs(f - kill_lands) < 0.1 for f in floors)
+
+
+def _toss_back(fps):
+    """Between points a player lobs the ball from just past the net back to
+    the far server: away from the net, high above the tape in the picture.
+    Without the court marked this is taken as the next serve."""
+    from synthetic import G_M
+
+    out = []
+    p0, p1, dur = np.array([0.0, 1.5, 10.0]), np.array([1.5, 2.2, 19.0]), 1.1
+    v = (p1 - p0) / dur
+    v[1] = (p1[1] - p0[1] + 0.5 * G_M * dur * dur) / dur
+    t0 = 12.1
+    for k in range(int(dur * fps)):
+        t = k / fps
+        X, Y, Z = p0 + v * t + np.array([0, -0.5 * G_M * t * t, 0])
+        x, y, depth = project(X, Y, Z)
+        out.append((t0 + t, x, y, END_FOCAL * BALL_M / depth))
+    return out
+
+
+def test_marked_court_does_not_take_a_toss_back_to_the_server_as_a_serve(monkeypatch):
+    from vbtracer import court
+
+    monkeypatch.setattr(court, "DRAG", 0.0)
+    # The point ends on the floor (seen with the court marked), then the toss.
+    _, events = run_end(size_noise=0.05, extra=lambda fps: _bounces(fps) + _toss_back(fps), court_marked=True)
+    serves = [e["t"] for e in events if e["type"] == "serve_start"]
+    assert not [t for t in serves if t < 12.9], serves
+    assert [t for t in serves if 12.9 <= t <= 13.6], serves  # the real serve still counts

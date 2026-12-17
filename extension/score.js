@@ -5,7 +5,7 @@ const VBT_SCORE = (() => {
   // point, video that wasn't tracked) adds a "?" after them until the viewer
   // fixes the score with +/−, Set score, or confirms it as it is.
   function at(time, observations, changes) {
-    const score = { near: 0, far: 0, unsure: false, pending: false, confidence: "", reason: "", dropped: false };
+    const score = { near: 0, far: 0, unsure: false, pending: false, confidence: "", reason: "", dropped: false, history: [] };
     let previousServe = false;
     // A "serve" the tracker later called void (a ball passed around between
     // points: no rally followed) is skipped, unless the rally resumed after all.
@@ -40,6 +40,7 @@ const VBT_SCORE = (() => {
           const side = check ? check.side : e.side;
           if (side === "near" || side === "far") {
             score[side]++;
+            score.history.push({ t: e.t, kind: "point", side });
           } else if (!check && time - e.t < 4) {
             waiting = true; // still working out who served
           } else {
@@ -47,6 +48,7 @@ const VBT_SCORE = (() => {
               ? "The readings of who served disagree, so the last point wasn't counted"
               : "Couldn't tell which side served, so the last point wasn't counted");
             score.dropped = true;
+            score.history.push({ t: e.t, kind: "asked" });
           }
         }
         previousServe = true;
@@ -54,6 +56,7 @@ const VBT_SCORE = (() => {
       } else if (e.type === "rally_end" && previousServe) {
         score.pending = true;
       } else if (e.type === "score_gap" || e.type === "rally_resume") {
+        score.history.push({ t: e.t, kind: "doubt", why: e.why || e.type });
         doubt(e.why === "untracked video" ? "Part of the video wasn't tracked, so a point may be missing"
           : "The ball was lost for a moment, so two points may have run together");
       } else if (e.type === "set") {

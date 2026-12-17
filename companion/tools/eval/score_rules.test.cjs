@@ -88,3 +88,11 @@ test("scout status uses the median but score eligibility uses every gap", () => 
   assert.equal(score.scoutSummary(spacing, 14.0), "Skipped 14 s · frames every 0.5 s");
   assert.equal(spacing.gaps.length, 5);
 });
+
+test("a serve called void adds no point, unless the rally resumed", () => {
+  const events = [start(1, "near"), start(10, "far"), { type: "serve_void", t: 10 }, start(20, "far")];
+  assert.equal(score.display(score.at(9, events, [])), "Near 0 · Far 0");
+  assert.equal(score.display(score.at(21, events, [])), "Near 0 · Far 1");
+  const resumed = [...events, { type: "serve_unvoid", t: 10 }];
+  assert.equal(score.display(score.at(21, resumed, [])), "Near 0 · Far 2");
+});

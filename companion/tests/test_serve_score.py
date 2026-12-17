@@ -102,3 +102,29 @@ def test_whole_serve_flight_size_change_names_the_end():
         seg.points = [(5.0 + 0.06 * i, 0.5, 0.4, 0.9, s) for i, s in enumerate(sizes)]
         tr.segments = {1: seg}
         assert tr._whole_serve_side(5.0) == side
+
+
+def test_a_serve_with_no_rally_after_it_is_called_void():
+    from vbtracer.tracker import Tracker, TrackerConfig
+    seg = lambda i, f: {"type": "segment_start", "seg": i, "t": f, "flight": f, "label": "x"}
+    serve = {"type": "serve_start", "t": 10.0, "side": "near", "confidence": "clear depth"}
+    cases = [
+        # one flight that never crossed the net: a ball tossed to the server
+        ([serve, seg(1, 10.0), {"type": "rally_end", "t": 13.0, "why": "lost"}], True),
+        # one flight over the net (an ace or a serve error) is a real serve
+        ([serve, seg(1, 10.0), {"type": "segment_end", "seg": 1, "t": 10.5, "reason": "net"},
+          seg(2, 10.0), {"type": "rally_end", "t": 13.0, "why": "floor"}], False),
+        # two flights: a pass and a catch
+        ([serve, seg(1, 10.0), seg(2, 11.0), {"type": "rally_end", "t": 13.0, "why": "dead"}], True),
+        # a rally
+        ([serve, seg(1, 10.0), seg(2, 11.0), seg(3, 12.0), {"type": "rally_end", "t": 14.0, "why": "floor"}], False),
+    ]
+    for events, void in cases:
+        tr = Tracker(TrackerConfig())
+        out = [dict(e) for e in events]
+        tr._check_serves_real(out)
+        assert any(e["type"] == "serve_void" and e["t"] == 10.0 for e in out) == void
+        if void:  # the rally carried on after all
+            more = [{"type": "rally_resume", "t": 13.5}]
+            tr._check_serves_real(more)
+            assert more[-1] == {"type": "serve_unvoid", "t": 10.0}

@@ -735,7 +735,7 @@
     }
     scoreCoverage = Math.max(scoreCoverage, t);
     for (const event of events) {
-      if (["serve_start", "serve_side", "rally_end", "rally_resume", "score_gap"].includes(event.type)) {
+      if (["serve_start", "serve_side", "serve_void", "serve_unvoid", "rally_end", "rally_resume", "score_gap"].includes(event.type)) {
         VBT_SCORE.add(scoreEvents, event);
       }
     }

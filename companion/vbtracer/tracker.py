@@ -314,6 +314,8 @@ class Tracker:
         # The serve whose side the receive can still confirm, and the events
         # that confirm or contradict it (sent with the next frame's output).
         self.serve_check = None
+        self.serve_watch = None  # the current serve and what followed it (see _check_serves_real)
+        self.voided = None  # time of the last serve called void, until the next serve
         self.side_events: list[dict] = []
         self._serve_fit_cache: dict = {}
         self.current: Segment | None = None
@@ -885,6 +887,47 @@ class Tracker:
 
     # ------------------------------------------------------------------ main
     def update(self, t: float, candidates: list[Candidate]) -> list[dict]:
+        out = self._update(t, candidates)
+        self._check_serves_real(out)
+        return out
+
+    def _check_serves_real(self, out: list[dict]):
+        """Was that "serve" a real one? Judged when its rally ends, from what
+        followed it: a real serve starts a rally (a receive, a set, ...) or
+        flies over the net; a ball tossed or passed around between points
+        doesn't. The score skips a void serve, so it adds no point.
+
+        On the 19 test clips (serve_truth.json) a rally of exactly two flights,
+        or a lone flight that never crossed the net, marks 19 of the 37 false
+        serves and 1 of the 65 real ones (one the score couldn't use anyway:
+        no side)."""
+        st = self.serve_watch
+        for e in out:
+            kind = e["type"]
+            if kind == "serve_start":
+                st = None if e.get("confidence") == "missed serve" else {"t": e["t"], "segs": {}, "cross": 0}
+                self.voided = None
+            elif st is None:
+                if kind == "rally_resume" and self.voided is not None:
+                    out.append({"type": "serve_unvoid", "t": self.voided})
+                    self.voided = None
+                continue
+            elif kind == "segment_start" and e.get("flight", e["t"]) >= st["t"] - 0.01:
+                st["segs"][e["seg"]] = e.get("flight", e["t"])
+            elif kind == "drop":
+                st["segs"].pop(e["seg"], None)
+            elif kind == "segment_end" and e.get("reason") == "net" and e["seg"] in st["segs"]:
+                st["cross"] += 1  # (net_cross itself can come out before the serve_start)
+            elif kind == "rally_end":
+                n = len(set(st["segs"].values()))
+                self.voided = None
+                if n == 2 or (n == 1 and st["cross"] == 0):
+                    out.append({"type": "serve_void", "t": st["t"], "flights": n})
+                    self.voided = st["t"]
+                st = None
+        self.serve_watch = st
+
+    def _update(self, t: float, candidates: list[Candidate]) -> list[dict]:
         """Process one frame. Returns a list of events for the overlay."""
         events: list[dict] = []
         cfg = self.cfg

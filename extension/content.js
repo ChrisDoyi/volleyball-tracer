@@ -749,8 +749,11 @@
     scoreText.title = current.reason || (current.pending ? "Point over: the next serve gives it to the serving side" : current.confidence);
     if (scoreOk) scoreOk.style.display = current.unsure && !current.unknown ? "" : "none";
     if (scoreWhy) {
-      scoreWhy.textContent = current.unsure && !current.unknown ? current.reason + ". Fix it with the buttons below if it's wrong." : "";
+      scoreWhy.textContent = current.unknown ? ""
+        : current.dropped ? "Who won the last point? Press N (near) or F (far)."
+        : current.unsure ? current.reason + ". Fix it with the buttons below if it's wrong." : "";
       scoreWhy.style.display = scoreWhy.textContent ? "" : "none";
+      scoreWhy.classList.toggle("vbt-score-ask", !!current.dropped && !current.unknown);
     }
   }
 
@@ -2415,6 +2418,16 @@
       });
       return;
     }
+    if (settings.showScore && scoreChanges && (key === "n" || key === "f") && !e.metaKey && !e.ctrlKey && !e.altKey) {
+      // One key per point: N or F gives a point to that side (same as Near + / Far +).
+      e.stopPropagation();
+      e.preventDefault();
+      if (e.repeat) return;
+      const side = key === "n" ? "near" : "far";
+      saveScore({ type: "adjust", side, delta: 1 });
+      flashStatus(`Point to ${side === "near" ? "Near" : "Far"}`, 1200);
+      return;
+    }
     if (!["[", "]", "r", "R", "g", "G", "h", "H", "t", "T"].includes(k)) return;
     e.stopPropagation();
     e.preventDefault();
@@ -2813,7 +2826,7 @@
       const exp = el("div", "row replay", "⇩ Save all touches (CSV)");
       side.appendChild(clickable(exp, () => exportTouches(touches), "Download every touch with its time, rally, air time, speed and set height"));
     }
-    side.appendChild(el("div", "keys", "Keys: [ ] rallies · R replay · G rallies only · T tracers · H this panel"));
+    side.appendChild(el("div", "keys", "Keys: [ ] rallies · R replay · G rallies only · T tracers · H this panel · N/F point"));
   }
 
   function currentTouches() {

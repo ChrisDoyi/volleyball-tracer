@@ -5,7 +5,7 @@ const VBT_SCORE = (() => {
   // point, video that wasn't tracked) adds a "?" after them until the viewer
   // fixes the score with +/−, Set score, or confirms it as it is.
   function at(time, observations, changes) {
-    const score = { near: 0, far: 0, unsure: false, pending: false, confidence: "", reason: "" };
+    const score = { near: 0, far: 0, unsure: false, pending: false, confidence: "", reason: "", dropped: false };
     let previousServe = false;
     const events = [...observations, ...changes].filter(e => e.t <= time + 1e-6 && e.type !== "serve_side")
       .sort((a, b) => a.t - b.t);
@@ -19,6 +19,7 @@ const VBT_SCORE = (() => {
     const clear = () => {
       score.unsure = false;
       score.reason = "";
+      score.dropped = false;
     };
     for (const e of events) {
       if (e.type === "serve_start") {
@@ -27,6 +28,7 @@ const VBT_SCORE = (() => {
         if (previousServe) {
           if (check && check.confidence === "serve and receive disagree") {
             doubt("The serve and the receive disagree on who served, so the last point wasn't counted");
+            score.dropped = true;
           } else if (e.side === "near" || e.side === "far") {
             score[e.side]++;
           } else if (check && check.side) {
@@ -34,6 +36,7 @@ const VBT_SCORE = (() => {
             doubt("Who served was worked out from the receive, so the last point is a best guess");
           } else {
             doubt("Couldn't tell which side served, so the last point wasn't counted");
+            score.dropped = true;
           }
         }
         previousServe = true;

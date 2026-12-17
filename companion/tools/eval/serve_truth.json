@@ -1,0 +1,193 @@
+{
+  "clip1": {"serves": [
+    {"t": 39.3333, "frame": 38, "side": "far", "real": true},
+    {"t": 83.7667, "frame": 82, "side": "far", "real": true},
+    {"t": 100.4333, "frame": 100, "side": "far", "real": true},
+    {"t": 130.9667, "frame": 130, "side": "far", "real": true},
+    {"t": 138.5333, "frame": 138, "side": "near", "real": true}
+  ]},
+  "clip2": {"serves": [
+    {"t": 51.35, "frame": 50, "side": null, "real": null},
+    {"t": 67.95, "frame": 66, "side": null, "real": null},
+    {"t": 82.8667, "frame": 82, "side": null, "real": null},
+    {"t": 104.4333, "frame": 104, "side": null, "real": null},
+    {"t": 124.8333, "frame": 124, "side": "far", "real": true},
+    {"t": 140.05, "frame": 140, "side": null, "real": false},
+    {"t": 151.7167, "frame": 150, "side": null, "real": null},
+    {"t": 178.8667, "frame": 176, "side": "far", "real": true}
+  ]},
+  "clip3": {"serves": [
+    {"t": 23.5667, "frame": 22, "side": null, "real": null},
+    {"t": 53.6333, "frame": 52, "side": null, "real": null},
+    {"t": 77.55, "frame": 76, "side": "far", "real": true},
+    {"t": 104.2667, "frame": 104, "side": null, "real": null},
+    {"t": 111.1333, "frame": 110, "side": null, "real": false},
+    {"t": 133.3833, "frame": 132, "side": null, "real": null},
+    {"t": 150.8167, "frame": 150, "side": "far", "real": true},
+    {"t": 159.6833, "frame": 158, "side": null, "real": false},
+    {"t": 170.5833, "frame": 170, "side": null, "real": null},
+    {"t": 179.2, "frame": 176, "side": null, "real": null}
+  ]},
+  "clip4": {"serves": [
+    {"t": 25.3166, "frame": 24, "side": null, "real": null},
+    {"t": 64.8499, "frame": 64, "side": "far", "real": true},
+    {"t": 87.6665, "frame": 86, "side": null, "real": null},
+    {"t": 106.1165, "frame": 106, "side": "far", "real": true},
+    {"t": 124.5498, "frame": 124, "side": null, "real": false},
+    {"t": 134.3498, "frame": 134, "side": null, "real": null},
+    {"t": 148.2831, "frame": 148, "side": null, "real": false},
+    {"t": 157.433, "frame": 156, "side": "far", "real": true}
+  ]},
+  "clip5": {"serves": [
+    {"t": 27.1667, "frame": 26, "side": "far", "real": true},
+    {"t": 63.2167, "frame": 62, "side": null, "real": null},
+    {"t": 69.9, "frame": 68, "side": "near", "real": true},
+    {"t": 81.3, "frame": 80, "side": "near", "real": true},
+    {"t": 91.8333, "frame": 90, "side": null, "real": null},
+    {"t": 113.6833, "frame": 112, "side": null, "real": null},
+    {"t": 118.9833, "frame": 118, "side": null, "real": null},
+    {"t": 145.9667, "frame": 144, "side": null, "real": false},
+    {"t": 151.2833, "frame": 150, "side": "near", "real": true}
+  ]},
+  "clip6": {"serves": [
+    {"t": 13.159, "frame": 12, "side": null, "real": false},
+    {"t": 62.4715, "frame": 62, "side": null, "real": false},
+    {"t": 71.919, "frame": 70, "side": "near", "real": true},
+    {"t": 97.8321, "frame": 96, "side": null, "real": null},
+    {"t": 124.3357, "frame": 124, "side": "near", "real": true},
+    {"t": 154.2809, "frame": 154, "side": null, "real": null},
+    {"t": 174.07, "frame": 174, "side": "near", "real": true}
+  ]},
+  "clip7": {"serves": [
+    {"t": 33.6336, "frame": 32, "side": null, "real": null},
+    {"t": 54.5211, "frame": 54, "side": null, "real": null},
+    {"t": 112.5791, "frame": 112, "side": "near", "real": true},
+    {"t": 125.3252, "frame": 124, "side": "far", "real": true},
+    {"t": 141.4413, "frame": 140, "side": "near", "real": true},
+    {"t": 161.2277, "frame": 160, "side": "near", "real": true},
+    {"t": 178.2114, "frame": 176, "side": "near", "real": true}
+  ]},
+  "clip8": {"serves": [
+    {"t": 18.0847, "frame": 18, "side": "near", "real": true},
+    {"t": 36.6199, "frame": 36, "side": "near", "real": true},
+    {"t": 64.7147, "frame": 64, "side": "near", "real": true},
+    {"t": 81.1811, "frame": 80, "side": null, "real": false},
+    {"t": 102.9528, "frame": 102, "side": null, "real": null},
+    {"t": 116.3496, "frame": 116, "side": "far", "real": true},
+    {"t": 139.3559, "frame": 138, "side": "far", "real": true},
+    {"t": 162.2287, "frame": 162, "side": "near", "real": true}
+  ]},
+  "clip9": {"serves": [
+    {"t": 64.3999, "frame": 64, "side": "far", "real": true},
+    {"t": 82.6665, "frame": 82, "side": "far", "real": true},
+    {"t": 108.4998, "frame": 108, "side": null, "real": false},
+    {"t": 121.5331, "frame": 120, "side": null, "real": null},
+    {"t": 129.0331, "frame": 128, "side": null, "real": false},
+    {"t": 138.6997, "frame": 138, "side": null, "real": false},
+    {"t": 145.1331, "frame": 144, "side": null, "real": false},
+    {"t": 163.5997, "frame": 162, "side": null, "real": null}
+  ]},
+  "clip10": {"serves": [
+    {"t": 14.1, "frame": 14, "side": null, "real": null},
+    {"t": 46.1667, "frame": 46, "side": null, "real": false},
+    {"t": 65.9, "frame": 64, "side": null, "real": false},
+    {"t": 96.8333, "frame": 96, "side": null, "real": null},
+    {"t": 119.5667, "frame": 118, "side": "near", "real": true},
+    {"t": 145.4, "frame": 144, "side": "far", "real": true},
+    {"t": 159.0333, "frame": 158, "side": null, "real": false},
+    {"t": 170.4333, "frame": 170, "side": "far", "real": true}
+  ]},
+  "clip11": {"serves": [
+    {"t": 10.6333, "frame": 10, "side": null, "real": false},
+    {"t": 19.8333, "frame": 18, "side": null, "real": null},
+    {"t": 68.1667, "frame": 68, "side": "far", "real": true},
+    {"t": 115.2667, "frame": 114, "side": null, "real": false},
+    {"t": 132.0667, "frame": 132, "side": null, "real": null}
+  ]},
+  "clip12": {"serves": [
+    {"t": 18.8, "frame": 18, "side": null, "real": null},
+    {"t": 41.5, "frame": 40, "side": null, "real": null},
+    {"t": 68.6, "frame": 68, "side": "near", "real": true},
+    {"t": 86.2667, "frame": 86, "side": null, "real": null},
+    {"t": 103.4667, "frame": 102, "side": null, "real": null},
+    {"t": 120.8333, "frame": 120, "side": "far", "real": true},
+    {"t": 124.0333, "frame": 124, "side": null, "real": false},
+    {"t": 131.4333, "frame": 130, "side": null, "real": false},
+    {"t": 139.3667, "frame": 138, "side": null, "real": false},
+    {"t": 142.6667, "frame": 142, "side": null, "real": false},
+    {"t": 152.6333, "frame": 152, "side": "far", "real": true},
+    {"t": 171.3667, "frame": 170, "side": "far", "real": true}
+  ]},
+  "clip13": {"serves": [
+    {"t": 23.8667, "frame": 22, "side": null, "real": null},
+    {"t": 48.5333, "frame": 48, "side": null, "real": null},
+    {"t": 108.3667, "frame": 108, "side": "far", "real": true},
+    {"t": 134.4667, "frame": 134, "side": null, "real": false},
+    {"t": 159.5, "frame": 158, "side": null, "real": null},
+    {"t": 177.4667, "frame": 176, "side": null, "real": null}
+  ]},
+  "clip14": {"serves": [
+    {"t": 23.2333, "frame": 22, "side": "near", "real": true},
+    {"t": 58.0333, "frame": 58, "side": null, "real": null},
+    {"t": 97.9, "frame": 96, "side": null, "real": null},
+    {"t": 123.6667, "frame": 122, "side": "far", "real": true},
+    {"t": 159.0667, "frame": 158, "side": "far", "real": true},
+    {"t": 176.4333, "frame": 176, "side": "far", "real": true}
+  ]},
+  "clip15": {"serves": [
+    {"t": 13.6667, "frame": 12, "side": "far", "real": true},
+    {"t": 29.6333, "frame": 28, "side": null, "real": null},
+    {"t": 41.4667, "frame": 40, "side": "far", "real": true},
+    {"t": 48.3333, "frame": 48, "side": null, "real": false},
+    {"t": 55.9667, "frame": 54, "side": null, "real": null},
+    {"t": 69.7333, "frame": 68, "side": null, "real": null},
+    {"t": 85.7333, "frame": 84, "side": null, "real": false},
+    {"t": 121.2333, "frame": 120, "side": null, "real": null},
+    {"t": 135.0667, "frame": 134, "side": "far", "real": true},
+    {"t": 155.4, "frame": 154, "side": null, "real": null},
+    {"t": 157.2667, "frame": 156, "side": null, "real": null},
+    {"t": 167.6667, "frame": 166, "side": null, "real": false},
+    {"t": 174.0333, "frame": 174, "side": "near", "real": true}
+  ]},
+  "clip16": {"serves": [
+    {"t": 9.5762, "frame": 8, "side": "far", "real": true},
+    {"t": 20.3704, "frame": 20, "side": null, "real": false},
+    {"t": 31.1978, "frame": 30, "side": "far", "real": true},
+    {"t": 56.1561, "frame": 56, "side": "far", "real": true},
+    {"t": 89.1557, "frame": 88, "side": "near", "real": true},
+    {"t": 107.8411, "frame": 106, "side": null, "real": null},
+    {"t": 136.6031, "frame": 136, "side": "far", "real": true},
+    {"t": 161.9451, "frame": 160, "side": "far", "real": true}
+  ]},
+  "clip17": {"serves": [
+    {"t": 35.8333, "frame": 34, "side": null, "real": null},
+    {"t": 60.1, "frame": 60, "side": null, "real": false},
+    {"t": 74.5, "frame": 74, "side": null, "real": false},
+    {"t": 82.1333, "frame": 82, "side": "near", "real": true},
+    {"t": 99.9667, "frame": 98, "side": "far", "real": true},
+    {"t": 121.3333, "frame": 120, "side": null, "real": null},
+    {"t": 151.9333, "frame": 150, "side": "far", "real": true},
+    {"t": 157.2333, "frame": 156, "side": null, "real": false}
+  ]},
+  "clip18": {"serves": [
+    {"t": 52.4333, "frame": 52, "side": null, "real": false},
+    {"t": 80.6667, "frame": 80, "side": null, "real": false},
+    {"t": 93.2333, "frame": 92, "side": null, "real": false},
+    {"t": 98.8333, "frame": 98, "side": null, "real": false},
+    {"t": 121.1, "frame": 120, "side": null, "real": null},
+    {"t": 151.9667, "frame": 150, "side": null, "real": null},
+    {"t": 167.6667, "frame": 166, "side": null, "real": null}
+  ]},
+  "clip19": {"serves": [
+    {"t": 4.5879, "frame": 4, "side": "far", "real": true},
+    {"t": 28.4618, "frame": 28, "side": "near", "real": true},
+    {"t": 56.8234, "frame": 56, "side": "far", "real": true},
+    {"t": 74.3243, "frame": 74, "side": null, "real": false},
+    {"t": 84.1341, "frame": 84, "side": "far", "real": true},
+    {"t": 109.793, "frame": 108, "side": "far", "real": true},
+    {"t": 128.5451, "frame": 128, "side": "far", "real": true},
+    {"t": 147.7977, "frame": 146, "side": "far", "real": true},
+    {"t": 153.6535, "frame": 152, "side": null, "real": false},
+    {"t": 158.6251, "frame": 158, "side": null, "real": false}
+  ]}
+}

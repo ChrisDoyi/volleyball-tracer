@@ -4,16 +4,16 @@
       {
         "serve_t": 5,
         "end_t": 19,
-        "server": null,
+        "server": "far",
         "winner": "near",
-        "note": "Approximate end. Possible rally. Start estimated from stills and path. Winner from next serve."
+        "note": "Approximate end. Score change confirms a point. Start estimated from stills and path. Winner from next serve."
       },
       {
         "serve_t": 23,
         "end_t": 29,
         "server": "near",
         "winner": "far",
-        "note": "Approximate end. Possible rally. Start estimated from stills and path. Winner from next serve."
+        "note": "Approximate end. Score change confirms a point. Start estimated from stills and path. Winner from next serve."
       },
       {
         "serve_t": 39.3333,
@@ -23,11 +23,11 @@
         "note": "Approximate end. Reviewed serve start. Winner from next serve."
       },
       {
-        "serve_t": 55,
+        "serve_t": 55.3,
         "end_t": 76,
         "server": "far",
         "winner": "far",
-        "note": "Approximate end. Possible rally. Start estimated from stills and path. Winner from next serve."
+        "note": "Approximate end. Score change confirms a point. Start estimated from stills and path. Winner from next serve."
       },
       {
         "serve_t": 83.7667,
@@ -45,20 +45,20 @@
       },
       {
         "serve_t": 130.9667,
-        "end_t": 134,
+        "end_t": 136,
         "server": "far",
         "winner": "near",
         "note": "Approximate end. Reviewed serve start. Winner from next serve."
       },
       {
         "serve_t": 138.5333,
-        "end_t": 146,
+        "end_t": 150,
         "server": "near",
         "winner": "near",
         "note": "Approximate end. Reviewed serve start. Winner from next serve."
       },
       {
-        "serve_t": 153,
+        "serve_t": 157,
         "end_t": 172,
         "server": "near",
         "winner": "far",

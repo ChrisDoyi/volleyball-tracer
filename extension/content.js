@@ -356,7 +356,13 @@
           break;
         case "point": {
           const s = store.segments.get(id);
-          if (s) s.pts.push({ t: ev.t, x: ev.x, y: ev.y });
+          if (s && ev.pred) s.pts.push({ t: ev.t, x: ev.x, y: ev.y, pred: true });
+          else if (s) {
+            // A real sighting replaces the guess for the same moment.
+            s.pts = s.pts.filter((q) => !(q.pred && Math.abs(q.t - ev.t) < 1e-4));
+            s.pts.push({ t: ev.t, x: ev.x, y: ev.y });
+            s.realT = Math.max(s.realT ?? -Infinity, ev.t);
+          }
           break;
         }
         case "speed": {
@@ -750,7 +756,7 @@
     if (scoreOk) scoreOk.style.display = current.unsure && !current.unknown ? "" : "none";
     if (scoreWhy) {
       scoreWhy.textContent = current.unknown ? ""
-        : current.dropped ? "Who won the last point? Press N (near) or F (far)."
+        : current.dropped ? "Who won the last point? Press , (near) or . (far)."
         : current.unsure ? current.reason + ". Fix it with the buttons below if it's wrong." : "";
       scoreWhy.style.display = scoreWhy.textContent ? "" : "none";
       scoreWhy.classList.toggle("vbt-score-ask", !!current.dropped && !current.unknown);
@@ -1833,7 +1839,8 @@
 
   function fitFlight(segs, now) {
     const pts = [];
-    for (const s of segs) for (const p of s.pts) if (p.t <= now + 0.02) pts.push(p);
+    // Guessed points (ball hidden, kept on its gravity path) don't shape the curve.
+    for (const s of segs) for (const p of s.pts) if (p.t <= now + 0.02 && !p.pred) pts.push(p);
     pts.sort((a, b) => a.t - b.t);
     if (pts.length < 2) {
       const p = pts[0] || { x: 0, y: 0 };
@@ -1939,8 +1946,12 @@
       const fit = fits.get(k);
       const last = s.pts[s.pts.length - 1];
       // Open live segments run slightly ahead of the last detection to stay on the ball.
-      const ahead = store === live && s.end == null ? 0.08 : 0;
-      const t1 = Math.min(now, s.end != null ? s.end : last.t + ahead);
+      // While the ball is hidden (behind a player at a touch) the line stops at
+      // the last real sighting instead of following a guessed path through
+      // their body. Once the touch is found, it runs to the touch point.
+      const ahead = store === live && s.end == null ? 0.04 : 0;
+      const lastReal = s.realT ?? last.t;
+      const t1 = Math.min(now, s.end != null ? s.end : lastReal + ahead);
       // Comet tail: the newest part is solid, older parts fade with age.
       const trail = settings.trailSec > 0 ? settings.trailSec : 0;
       const hold = trail * 0.3;
@@ -2418,12 +2429,14 @@
       });
       return;
     }
-    if (settings.showScore && scoreChanges && (key === "n" || key === "f") && !e.metaKey && !e.ctrlKey && !e.altKey) {
-      // One key per point: N or F gives a point to that side (same as Near + / Far +).
+    if (settings.showScore && scoreChanges && (k === "," || k === ".") && !video.paused &&
+      !e.metaKey && !e.ctrlKey && !e.altKey) {
+      // One key per point while playing: , for Near, . for Far (same as Near + / Far +).
+      // Paused, they stay YouTube's frame step.
       e.stopPropagation();
       e.preventDefault();
       if (e.repeat) return;
-      const side = key === "n" ? "near" : "far";
+      const side = k === "," ? "near" : "far";
       saveScore({ type: "adjust", side, delta: 1 });
       flashStatus(`Point to ${side === "near" ? "Near" : "Far"}`, 1200);
       return;
@@ -2826,7 +2839,7 @@
       const exp = el("div", "row replay", "⇩ Save all touches (CSV)");
       side.appendChild(clickable(exp, () => exportTouches(touches), "Download every touch with its time, rally, air time, speed and set height"));
     }
-    side.appendChild(el("div", "keys", "Keys: [ ] rallies · R replay · G rallies only · T tracers · H this panel · N/F point"));
+    side.appendChild(el("div", "keys", "Keys: [ ] rallies · R replay · G rallies only · T tracers · H this panel · , . point to Near / Far"));
   }
 
   function currentTouches() {

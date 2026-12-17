@@ -62,7 +62,7 @@ test("only a serve corresponding to the scout hit covers an automatic rewind", (
   assert.equal(score.scoutResult(null, 9.8, [start(9.3, "far")]), "gap");
 });
 
-test("a serve with no side asks who won, and N/F (adjust) answers it", () => {
+test("a serve with no side asks who won, and , or . (adjust) answers it", () => {
   const events = [start(1, "near"), start(10, null)];
   const asked = score.at(11, events, []);
   assert.equal(asked.dropped, true);

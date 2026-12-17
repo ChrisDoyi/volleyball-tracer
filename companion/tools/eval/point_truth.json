@@ -1,0 +1,1166 @@
+{
+  "clip1": {
+    "rallies": [
+      {
+        "serve_t": 4,
+        "end_t": 19,
+        "server": "far",
+        "winner": "near",
+        "note": "Near back row in receive formation.",
+        "confidence": "likely"
+      },
+      {
+        "serve_t": 22,
+        "end_t": 29,
+        "server": "near",
+        "winner": "far",
+        "note": "Near player comes in from the back of court.",
+        "confidence": "sure"
+      },
+      {
+        "serve_t": 39.3333,
+        "end_t": 50,
+        "server": "far",
+        "winner": "far",
+        "note": "Near back row in receive formation.",
+        "confidence": "sure"
+      },
+      {
+        "serve_t": 55.3,
+        "end_t": 76,
+        "server": "far",
+        "winner": "far",
+        "note": "Near back row in receive formation.",
+        "confidence": "sure"
+      },
+      {
+        "serve_t": 83.7667,
+        "end_t": 93,
+        "server": "far",
+        "winner": "far",
+        "note": "Near back row in receive formation.",
+        "confidence": "sure"
+      },
+      {
+        "serve_t": 100.4333,
+        "end_t": 110,
+        "server": "far",
+        "winner": "far",
+        "note": "Near back row in receive formation.",
+        "confidence": "sure"
+      },
+      {
+        "serve_t": 130.9667,
+        "end_t": 136,
+        "server": "far",
+        "winner": "near",
+        "note": "Near back row in receive formation.",
+        "confidence": "sure"
+      },
+      {
+        "serve_t": 138.5333,
+        "end_t": 150,
+        "server": "near",
+        "winner": "near",
+        "note": "Serving side confirmed by prior still review.",
+        "confidence": "sure"
+      },
+      {
+        "serve_t": 156,
+        "end_t": 172,
+        "server": "near",
+        "winner": null,
+        "note": "Near player comes in from the back of court.",
+        "confidence": "sure"
+      }
+    ]
+  },
+  "clip2": {
+    "rallies": [
+      {
+        "serve_t": 51.35,
+        "end_t": 56,
+        "server": "far",
+        "winner": "far",
+        "note": "Near back row spreads after the long setup.",
+        "confidence": "likely"
+      },
+      {
+        "serve_t": 67.95,
+        "end_t": 72,
+        "server": "far",
+        "winner": "far",
+        "note": "Near back row in receive formation.",
+        "confidence": "sure"
+      },
+      {
+        "serve_t": 82.8667,
+        "end_t": 88,
+        "server": "far",
+        "winner": "near",
+        "note": "Near back row in receive formation.",
+        "confidence": "likely"
+      },
+      {
+        "serve_t": 104.4333,
+        "end_t": 109,
+        "server": "near",
+        "winner": "far",
+        "note": "White shirt comes in from the right after contact.",
+        "confidence": "likely"
+      },
+      {
+        "serve_t": 124.8333,
+        "end_t": 141,
+        "server": "far",
+        "winner": "near",
+        "note": "Near back row in receive formation.",
+        "confidence": "sure"
+      },
+      {
+        "serve_t": 151.7167,
+        "end_t": 163,
+        "server": "near",
+        "winner": "far",
+        "note": "Near player comes in from the back of court.",
+        "confidence": "likely"
+      },
+      {
+        "serve_t": 178.8667,
+        "end_t": null,
+        "server": "far",
+        "winner": null,
+        "note": "Near back row in receive formation.",
+        "confidence": "sure"
+      }
+    ]
+  },
+  "clip3": {
+    "rallies": [
+      {
+        "serve_t": 23.5667,
+        "end_t": 36,
+        "server": "near",
+        "winner": "near",
+        "note": "Near player comes in from the back of court.",
+        "confidence": "likely"
+      },
+      {
+        "serve_t": 53.6333,
+        "end_t": 62,
+        "server": "near",
+        "winner": "far",
+        "note": "Near player comes in from the back of court.",
+        "confidence": "likely"
+      },
+      {
+        "serve_t": 77.55,
+        "end_t": 81,
+        "server": "far",
+        "winner": "near",
+        "note": "Near back row in receive formation.",
+        "confidence": "sure"
+      },
+      {
+        "serve_t": 104.2667,
+        "end_t": 115,
+        "server": "near",
+        "winner": "near",
+        "note": "Near player comes in from the back of court.",
+        "confidence": "likely"
+      },
+      {
+        "serve_t": 133.3833,
+        "end_t": 136,
+        "server": "near",
+        "winner": "far",
+        "note": "Near player comes in from the back of court.",
+        "confidence": "likely"
+      },
+      {
+        "serve_t": 150.8167,
+        "end_t": 163,
+        "server": "far",
+        "winner": "near",
+        "note": "Near back row in receive formation.",
+        "confidence": "sure"
+      },
+      {
+        "serve_t": 170.5833,
+        "end_t": 176,
+        "server": "near",
+        "winner": null,
+        "note": "Red 7 at back line. Short exchange before reset.",
+        "confidence": "likely"
+      }
+    ]
+  },
+  "clip4": {
+    "rallies": [
+      {
+        "serve_t": 4,
+        "end_t": 9,
+        "server": "near",
+        "winner": "near",
+        "note": "Red 7 starts deep and moves in.",
+        "confidence": "likely"
+      },
+      {
+        "serve_t": 25.3166,
+        "end_t": 47,
+        "server": "near",
+        "winner": "far",
+        "note": "Near player comes in from the back of court.",
+        "confidence": "likely"
+      },
+      {
+        "serve_t": 64.8499,
+        "end_t": 71,
+        "server": "far",
+        "winner": "near",
+        "note": "Near back row in receive formation.",
+        "confidence": "sure"
+      },
+      {
+        "serve_t": 87.6665,
+        "end_t": 93,
+        "server": "near",
+        "winner": "far",
+        "note": "Near player comes in from the back of court.",
+        "confidence": "likely"
+      },
+      {
+        "serve_t": 106.1165,
+        "end_t": 115,
+        "server": "far",
+        "winner": "near",
+        "note": "Near back row in receive formation.",
+        "confidence": "sure"
+      },
+      {
+        "serve_t": 134.3498,
+        "end_t": 141,
+        "server": "near",
+        "winner": "far",
+        "note": "Near player comes in from the back of court.",
+        "confidence": "likely"
+      },
+      {
+        "serve_t": 157.433,
+        "end_t": 171,
+        "server": "far",
+        "winner": null,
+        "note": "Near back row in receive formation.",
+        "confidence": "sure"
+      }
+    ]
+  },
+  "clip5": {
+    "rallies": [
+      {
+        "serve_t": 2,
+        "end_t": 21,
+        "server": null,
+        "winner": "far",
+        "note": "The first path starts high around 3 s. Blue huddles at 10 s and is defending again at 12 s. Review as two possible exchanges before scoring.",
+        "confidence": "guess"
+      },
+      {
+        "serve_t": 27.1667,
+        "end_t": 43,
+        "server": "far",
+        "winner": "far",
+        "note": "Near back row in receive formation.",
+        "confidence": "sure"
+      },
+      {
+        "serve_t": 44,
+        "end_t": 61,
+        "server": "far",
+        "winner": "near",
+        "note": "Huddle at 44 s, blue receiving by 46 s. Abrupt edit.",
+        "confidence": "likely"
+      },
+      {
+        "serve_t": 69.9,
+        "end_t": 78,
+        "server": "near",
+        "winner": "near",
+        "note": "Near player comes in from the back of court.",
+        "confidence": "sure"
+      },
+      {
+        "serve_t": 81.3,
+        "end_t": 88,
+        "server": "near",
+        "winner": "far",
+        "note": "Near player comes in from the back of court.",
+        "confidence": "sure"
+      },
+      {
+        "serve_t": 91.8333,
+        "end_t": 111,
+        "server": "far",
+        "winner": "far",
+        "note": "Near back row in receive formation.",
+        "confidence": "likely"
+      },
+      {
+        "serve_t": 113.6833,
+        "end_t": 117,
+        "server": "far",
+        "winner": null,
+        "note": "Near back row in receive formation.",
+        "confidence": "likely"
+      },
+      {
+        "serve_t": 118.9833,
+        "end_t": 132,
+        "server": null,
+        "winner": "near",
+        "note": "Blue huddles at 118 s and play is underway by 120 s. The launch comes from the edge of the frame. A second huddle at 128 s needs a separate boundary review.",
+        "confidence": "guess"
+      },
+      {
+        "serve_t": 151.2833,
+        "end_t": null,
+        "server": "near",
+        "winner": null,
+        "note": "Near player comes in from the back of court.",
+        "confidence": "sure"
+      }
+    ]
+  },
+  "clip6": {
+    "rallies": [
+      {
+        "serve_t": 24,
+        "end_t": 29,
+        "server": "near",
+        "winner": "far",
+        "note": "Red player jumps at the right end line at 24 s.",
+        "confidence": "likely"
+      },
+      {
+        "serve_t": 50,
+        "end_t": 55,
+        "server": "far",
+        "winner": "near",
+        "note": "Near back row in receive formation.",
+        "confidence": "likely"
+      },
+      {
+        "serve_t": 71.919,
+        "end_t": 79,
+        "server": "near",
+        "winner": "far",
+        "note": "Near player comes in from the back of court.",
+        "confidence": "sure"
+      },
+      {
+        "serve_t": 97.8321,
+        "end_t": 102,
+        "server": "far",
+        "winner": "near",
+        "note": "Near back row in receive formation.",
+        "confidence": "likely"
+      },
+      {
+        "serve_t": 124.3357,
+        "end_t": 132,
+        "server": "near",
+        "winner": "far",
+        "note": "Near player comes in from the back of court.",
+        "confidence": "sure"
+      },
+      {
+        "serve_t": 154.2809,
+        "end_t": 158,
+        "server": "far",
+        "winner": "near",
+        "note": "Near back row in receive formation.",
+        "confidence": "likely"
+      },
+      {
+        "serve_t": 174.07,
+        "end_t": null,
+        "server": "near",
+        "winner": null,
+        "note": "Near player comes in from the back of court.",
+        "confidence": "sure"
+      }
+    ]
+  },
+  "clip7": {
+    "rallies": [
+      {
+        "serve_t": 20,
+        "end_t": 23,
+        "server": "far",
+        "winner": "near",
+        "note": "Near back row in receive formation.",
+        "confidence": "likely"
+      },
+      {
+        "serve_t": 33.6336,
+        "end_t": 40,
+        "server": "near",
+        "winner": "near",
+        "note": "Black shirt enters from near right after the serve.",
+        "confidence": "sure"
+      },
+      {
+        "serve_t": 54.5211,
+        "end_t": 71,
+        "server": "near",
+        "winner": "far",
+        "note": "Black shirt again enters from right.",
+        "confidence": "sure"
+      },
+      {
+        "serve_t": 84,
+        "end_t": 98,
+        "server": "far",
+        "winner": "near",
+        "note": "Near back row in receive formation.",
+        "confidence": "likely"
+      },
+      {
+        "serve_t": 112.5791,
+        "end_t": 117,
+        "server": "near",
+        "winner": "far",
+        "note": "Near player comes in from the back of court.",
+        "confidence": "sure"
+      },
+      {
+        "serve_t": 125.3252,
+        "end_t": 134,
+        "server": "far",
+        "winner": "near",
+        "note": "Near back row in receive formation.",
+        "confidence": "sure"
+      },
+      {
+        "serve_t": 141.4413,
+        "end_t": 149,
+        "server": "near",
+        "winner": "near",
+        "note": "Near player comes in from the back of court.",
+        "confidence": "sure"
+      },
+      {
+        "serve_t": 161.2277,
+        "end_t": 166,
+        "server": "near",
+        "winner": "near",
+        "note": "Near player comes in from the back of court.",
+        "confidence": "sure"
+      },
+      {
+        "serve_t": 178.2114,
+        "end_t": null,
+        "server": "near",
+        "winner": null,
+        "note": "Near player comes in from the back of court.",
+        "confidence": "sure"
+      }
+    ]
+  },
+  "clip8": {
+    "rallies": [
+      {
+        "serve_t": 18.0847,
+        "end_t": 22,
+        "server": "near",
+        "winner": "near",
+        "note": "Near player comes in from the back of court.",
+        "confidence": "sure"
+      },
+      {
+        "serve_t": 36.6199,
+        "end_t": 41,
+        "server": "near",
+        "winner": "near",
+        "note": "Near player comes in from the back of court.",
+        "confidence": "sure"
+      },
+      {
+        "serve_t": 64.7147,
+        "end_t": 77,
+        "server": "near",
+        "winner": "far",
+        "note": "Near player comes in from the back of court.",
+        "confidence": "sure"
+      },
+      {
+        "serve_t": 102.9528,
+        "end_t": 108,
+        "server": "far",
+        "winner": "far",
+        "note": "Near back row in receive formation.",
+        "confidence": "likely"
+      },
+      {
+        "serve_t": 116.3496,
+        "end_t": 124,
+        "server": "far",
+        "winner": "far",
+        "note": "Near back row in receive formation.",
+        "confidence": "sure"
+      },
+      {
+        "serve_t": 139.3559,
+        "end_t": 146,
+        "server": "far",
+        "winner": "near",
+        "note": "Near back row in receive formation.",
+        "confidence": "sure"
+      },
+      {
+        "serve_t": 162.2287,
+        "end_t": null,
+        "server": "near",
+        "winner": null,
+        "note": "Near player comes in from the back of court.",
+        "confidence": "sure"
+      }
+    ]
+  },
+  "clip9": {
+    "rallies": [
+      {
+        "serve_t": 64.3999,
+        "end_t": 69,
+        "server": "far",
+        "winner": "far",
+        "note": "Near back row in receive formation.",
+        "confidence": "sure"
+      },
+      {
+        "serve_t": 82.6665,
+        "end_t": 87,
+        "server": "far",
+        "winner": "near",
+        "note": "Near back row in receive formation.",
+        "confidence": "sure"
+      },
+      {
+        "serve_t": 106,
+        "end_t": 111,
+        "server": "near",
+        "winner": "near",
+        "note": "Near player at right edge before the exchange.",
+        "confidence": "likely"
+      },
+      {
+        "serve_t": 121.5331,
+        "end_t": 132,
+        "server": "near",
+        "winner": "near",
+        "note": "Near player comes in from the back of court.",
+        "confidence": "sure"
+      },
+      {
+        "serve_t": 138,
+        "end_t": 147,
+        "server": "near",
+        "winner": "near",
+        "note": "Near player comes in from the back of court.",
+        "confidence": "likely"
+      },
+      {
+        "serve_t": 163.5997,
+        "end_t": 172,
+        "server": "near",
+        "winner": null,
+        "note": "Near player comes in from the back of court.",
+        "confidence": "likely"
+      }
+    ]
+  },
+  "clip10": {
+    "rallies": [
+      {
+        "serve_t": 22,
+        "end_t": 29,
+        "server": "far",
+        "winner": "near",
+        "note": "Near back row in receive formation.",
+        "confidence": "likely"
+      },
+      {
+        "serve_t": 44,
+        "end_t": 49,
+        "server": "near",
+        "winner": "near",
+        "note": "Near player comes in from the back of court.",
+        "confidence": "likely"
+      },
+      {
+        "serve_t": 60,
+        "end_t": 69,
+        "server": "near",
+        "winner": "near",
+        "note": "Black shirt steps in from foreground at 62 s.",
+        "confidence": "sure"
+      },
+      {
+        "serve_t": 96.8333,
+        "end_t": 103,
+        "server": "near",
+        "winner": "near",
+        "note": "Near player comes in from the back of court.",
+        "confidence": "likely"
+      },
+      {
+        "serve_t": 119.5667,
+        "end_t": 126,
+        "server": "near",
+        "winner": "far",
+        "note": "Near player comes in from the back of court.",
+        "confidence": "sure"
+      },
+      {
+        "serve_t": 145.4,
+        "end_t": 153,
+        "server": "far",
+        "winner": "far",
+        "note": "Near back row in receive formation.",
+        "confidence": "sure"
+      },
+      {
+        "serve_t": 170.4333,
+        "end_t": 176,
+        "server": "far",
+        "winner": null,
+        "note": "Near back row in receive formation.",
+        "confidence": "sure"
+      }
+    ]
+  },
+  "clip11": {
+    "rallies": [
+      {
+        "serve_t": 19.8333,
+        "end_t": 33,
+        "server": "near",
+        "winner": "far",
+        "note": "Near player comes in from the back of court.",
+        "confidence": "likely"
+      },
+      {
+        "serve_t": 68.1667,
+        "end_t": 80,
+        "server": "far",
+        "winner": "far",
+        "note": "Near back row in receive formation.",
+        "confidence": "sure"
+      },
+      {
+        "serve_t": 94,
+        "end_t": 99,
+        "server": "far",
+        "confidence": "likely",
+        "note": "Near back row crouches at 94-96 s, huddle at 100 s.",
+        "winner": null
+      },
+      {
+        "serve_t": 112,
+        "end_t": 119,
+        "server": null,
+        "winner": "near",
+        "note": "At 104 s the gray shirt holds the ball during the reset. The ball is in play by 114 s. The server is outside the useful view.",
+        "confidence": "guess"
+      },
+      {
+        "serve_t": 132.0667,
+        "end_t": 138,
+        "server": "near",
+        "winner": null,
+        "note": "Near player comes in from the back of court.",
+        "confidence": "sure"
+      }
+    ]
+  },
+  "clip12": {
+    "rallies": [
+      {
+        "serve_t": 18.8,
+        "end_t": 28,
+        "server": "near",
+        "winner": "near",
+        "note": "Near player comes in from the back of court.",
+        "confidence": "sure"
+      },
+      {
+        "serve_t": 41.5,
+        "end_t": 53,
+        "server": "near",
+        "winner": "near",
+        "note": "Near player comes in from the back of court.",
+        "confidence": "likely"
+      },
+      {
+        "serve_t": 68.6,
+        "end_t": 75,
+        "server": "near",
+        "winner": "near",
+        "note": "Near player comes in from the back of court.",
+        "confidence": "sure"
+      },
+      {
+        "serve_t": 86.2667,
+        "end_t": 90,
+        "server": "near",
+        "winner": "near",
+        "note": "Near player comes in from the back of court.",
+        "confidence": "likely"
+      },
+      {
+        "serve_t": 103.4667,
+        "end_t": 112,
+        "server": "near",
+        "winner": "far",
+        "note": "Near player comes in from the back of court.",
+        "confidence": "likely"
+      },
+      {
+        "serve_t": 120.8333,
+        "end_t": 132,
+        "server": "far",
+        "winner": "far",
+        "note": "Near back row in receive formation.",
+        "confidence": "sure"
+      },
+      {
+        "serve_t": 152.6333,
+        "end_t": 158,
+        "server": "far",
+        "winner": "far",
+        "note": "Near back row in receive formation.",
+        "confidence": "sure"
+      },
+      {
+        "serve_t": 171.3667,
+        "end_t": null,
+        "server": "far",
+        "winner": null,
+        "note": "Near back row in receive formation.",
+        "confidence": "sure"
+      }
+    ]
+  },
+  "clip13": {
+    "rallies": [
+      {
+        "serve_t": 23.8667,
+        "end_t": 33,
+        "server": "near",
+        "winner": "near",
+        "note": "Near player comes in from the back of court.",
+        "confidence": "likely"
+      },
+      {
+        "serve_t": 48.5333,
+        "end_t": 52,
+        "server": "near",
+        "winner": "far",
+        "note": "Near player comes in from the back of court.",
+        "confidence": "likely"
+      },
+      {
+        "serve_t": 108.3667,
+        "end_t": 119,
+        "server": "far",
+        "winner": "far",
+        "note": "Near back row in receive formation.",
+        "confidence": "sure"
+      },
+      {
+        "serve_t": 132,
+        "end_t": 144,
+        "server": "far",
+        "winner": "far",
+        "note": "Near back row in receive formation.",
+        "confidence": "likely"
+      },
+      {
+        "serve_t": 159.5,
+        "end_t": 164,
+        "server": "far",
+        "winner": null,
+        "note": "Near back row in receive formation.",
+        "confidence": "likely"
+      },
+      {
+        "serve_t": 177.4667,
+        "end_t": null,
+        "server": null,
+        "winner": null,
+        "note": "Players are upright at 176 s. The short path at 178 s could be a serve or a ball return just before the clip ends.",
+        "confidence": "guess"
+      }
+    ]
+  },
+  "clip14": {
+    "rallies": [
+      {
+        "serve_t": 23.2333,
+        "end_t": 25,
+        "server": "near",
+        "winner": "near",
+        "note": "Near player comes in from the back of court.",
+        "confidence": "sure"
+      },
+      {
+        "serve_t": 58.0333,
+        "end_t": 70,
+        "server": "near",
+        "winner": "far",
+        "note": "Near player comes in from the back of court.",
+        "confidence": "likely"
+      },
+      {
+        "serve_t": 97.9,
+        "end_t": 105,
+        "server": "far",
+        "winner": "far",
+        "note": "Near back row in receive formation.",
+        "confidence": "likely"
+      },
+      {
+        "serve_t": 123.6667,
+        "end_t": 149,
+        "server": "far",
+        "winner": "far",
+        "note": "Near back row in receive formation.",
+        "confidence": "sure"
+      },
+      {
+        "serve_t": 159.0667,
+        "end_t": 163,
+        "server": "far",
+        "winner": "far",
+        "note": "Near back row in receive formation.",
+        "confidence": "sure"
+      },
+      {
+        "serve_t": 176.4333,
+        "end_t": null,
+        "server": "far",
+        "winner": null,
+        "note": "Near back row in receive formation.",
+        "confidence": "sure"
+      }
+    ]
+  },
+  "clip15": {
+    "rallies": [
+      {
+        "serve_t": 13.6667,
+        "end_t": 21,
+        "server": "far",
+        "winner": "near",
+        "note": "Near back row in receive formation.",
+        "confidence": "sure"
+      },
+      {
+        "serve_t": 29.6333,
+        "end_t": 33,
+        "server": "near",
+        "winner": "far",
+        "note": "Near player comes in from the back of court.",
+        "confidence": "likely"
+      },
+      {
+        "serve_t": 41.4667,
+        "end_t": 49,
+        "server": "far",
+        "winner": "near",
+        "note": "Near back row in receive formation.",
+        "confidence": "sure"
+      },
+      {
+        "serve_t": 69.7333,
+        "end_t": 93,
+        "server": "near",
+        "winner": "near",
+        "note": "Near player comes in from the back of court.",
+        "confidence": "likely"
+      },
+      {
+        "serve_t": 121.2333,
+        "end_t": 124,
+        "server": "near",
+        "winner": "far",
+        "note": "Player in white retreats toward camera before contact.",
+        "confidence": "likely"
+      },
+      {
+        "serve_t": 135.0667,
+        "end_t": 144,
+        "server": "far",
+        "winner": "near",
+        "note": "Near back row in receive formation.",
+        "confidence": "sure"
+      },
+      {
+        "serve_t": 155.4,
+        "end_t": 159,
+        "server": "near",
+        "winner": "near",
+        "note": "Near player comes in from the back of court.",
+        "confidence": "likely"
+      },
+      {
+        "serve_t": 174.0333,
+        "end_t": null,
+        "server": "near",
+        "winner": null,
+        "note": "Near player comes in from the back of court.",
+        "confidence": "sure"
+      }
+    ]
+  },
+  "clip16": {
+    "rallies": [
+      {
+        "serve_t": 9.5762,
+        "end_t": 16,
+        "server": "far",
+        "winner": "far",
+        "note": "Near back row in receive formation.",
+        "confidence": "sure"
+      },
+      {
+        "serve_t": 31.1978,
+        "end_t": 39,
+        "server": "far",
+        "winner": "far",
+        "note": "Near back row in receive formation.",
+        "confidence": "sure"
+      },
+      {
+        "serve_t": 56.1561,
+        "end_t": 63,
+        "server": "far",
+        "winner": "near",
+        "note": "Near back row in receive formation.",
+        "confidence": "sure"
+      },
+      {
+        "serve_t": 89.1557,
+        "end_t": 97,
+        "server": "near",
+        "winner": "far",
+        "note": "Near player comes in from the back of court.",
+        "confidence": "sure"
+      },
+      {
+        "serve_t": 116,
+        "end_t": 120,
+        "server": "far",
+        "confidence": "likely",
+        "note": "Ball returned at 108 s, near crouches to receive at 116 s and digs at 118 s.",
+        "winner": "far"
+      },
+      {
+        "serve_t": 136.6031,
+        "end_t": 143,
+        "server": "far",
+        "winner": "far",
+        "note": "Near back row in receive formation.",
+        "confidence": "sure"
+      },
+      {
+        "serve_t": 161.9451,
+        "end_t": 177,
+        "server": "far",
+        "winner": null,
+        "note": "Near back row in receive formation.",
+        "confidence": "sure"
+      }
+    ]
+  },
+  "clip17": {
+    "rallies": [
+      {
+        "serve_t": 35.8333,
+        "end_t": 45,
+        "server": "near",
+        "winner": "far",
+        "note": "Near player comes in from the back of court.",
+        "confidence": "likely"
+      },
+      {
+        "serve_t": 58,
+        "end_t": 66,
+        "server": "far",
+        "winner": "near",
+        "note": "Near team crouches before the ball arrives.",
+        "confidence": "likely"
+      },
+      {
+        "serve_t": 82.1333,
+        "end_t": 85,
+        "server": "near",
+        "winner": "far",
+        "note": "Near player comes in from the back of court.",
+        "confidence": "sure"
+      },
+      {
+        "serve_t": 99.9667,
+        "end_t": 106,
+        "server": "far",
+        "winner": "near",
+        "note": "Near back row in receive formation.",
+        "confidence": "sure"
+      },
+      {
+        "serve_t": 121.3333,
+        "end_t": 125,
+        "server": "near",
+        "winner": "far",
+        "note": "Near player comes in from the back of court.",
+        "confidence": "likely"
+      },
+      {
+        "serve_t": 151.9333,
+        "end_t": 164,
+        "server": "far",
+        "winner": null,
+        "note": "Near back row in receive formation.",
+        "confidence": "sure"
+      }
+    ]
+  },
+  "clip18": {
+    "rallies": [
+      {
+        "serve_t": 4,
+        "end_t": 14,
+        "server": "far",
+        "winner": "near",
+        "note": "Near back row in receive formation.",
+        "confidence": "likely"
+      },
+      {
+        "serve_t": 34,
+        "end_t": 39,
+        "server": "near",
+        "winner": "far",
+        "note": "Near player comes in from the back of court.",
+        "confidence": "likely"
+      },
+      {
+        "serve_t": 54,
+        "end_t": 61,
+        "server": "far",
+        "winner": "far",
+        "note": "Near back row in receive formation.",
+        "confidence": "likely"
+      },
+      {
+        "serve_t": 78,
+        "end_t": 83,
+        "server": "far",
+        "winner": "far",
+        "note": "Near back row in receive formation.",
+        "confidence": "likely"
+      },
+      {
+        "serve_t": 92,
+        "end_t": 100,
+        "server": "far",
+        "winner": "near",
+        "note": "Near back row in receive formation.",
+        "confidence": "likely"
+      },
+      {
+        "serve_t": 121.1,
+        "end_t": 131,
+        "server": "near",
+        "winner": "near",
+        "note": "Near player comes in from the back of court.",
+        "confidence": "likely"
+      },
+      {
+        "serve_t": 151.9667,
+        "end_t": 155,
+        "server": "near",
+        "winner": "far",
+        "note": "Black shirt runs in from right.",
+        "confidence": "likely"
+      },
+      {
+        "serve_t": 167.6667,
+        "end_t": 171,
+        "server": "far",
+        "winner": null,
+        "note": "Near back row in receive formation.",
+        "confidence": "likely"
+      }
+    ]
+  },
+  "clip19": {
+    "rallies": [
+      {
+        "serve_t": 4.59,
+        "end_t": 13,
+        "server": "far",
+        "winner": "near",
+        "confidence": "sure",
+        "note": "near in receive formation 0-4 s"
+      },
+      {
+        "serve_t": 28.46,
+        "end_t": 38,
+        "server": "near",
+        "winner": "far",
+        "confidence": "sure",
+        "note": "#3 walks back 14-26 s, serves 28 s"
+      },
+      {
+        "serve_t": 56.82,
+        "end_t": 69,
+        "server": "far",
+        "winner": "far",
+        "confidence": "sure",
+        "note": "timeout 40-48 s; near in receive formation 50-54 s"
+      },
+      {
+        "serve_t": 84.13,
+        "end_t": 98,
+        "server": "far",
+        "winner": "far",
+        "confidence": "sure",
+        "note": "near in receive formation 76-82 s"
+      },
+      {
+        "serve_t": 109.79,
+        "end_t": 118,
+        "server": "far",
+        "winner": "far",
+        "confidence": "sure",
+        "note": "near in receive formation 104-110 s"
+      },
+      {
+        "serve_t": 128.55,
+        "end_t": 137,
+        "server": "far",
+        "winner": "far",
+        "confidence": "sure",
+        "note": "near in receive formation 122-128 s"
+      },
+      {
+        "serve_t": 147.8,
+        "end_t": 155,
+        "server": "far",
+        "winner": null,
+        "confidence": "sure",
+        "note": "set ends, players leave 160-178 s"
+      }
+    ]
+  }
+}

@@ -22,7 +22,7 @@ import websockets
 
 from . import court
 from .court_snap import snap_corners
-from .detectors import MotionDetector, make_detector
+from .detectors import MotionDetector, make_action_detector, make_detector
 from .netfind import detect_net, encode_signature, scene_signature
 from .tracker import Tracker, TrackerConfig
 
@@ -44,6 +44,27 @@ class Session:
         self.court_corners = None  # the viewer's court clicks, to redo the camera if the frame changes
         self.scout_prev = None  # (t, sightings) of the last scouting frame
         self.scout_hits = 0
+        # Optional serve check with VolleyVision's action model (None if not
+        # installed): the last second or so of frames, small, to look back at
+        # when the tracker finds a serve.
+        self.actions = None
+        self.recent_frames: list[tuple[float, np.ndarray]] = []
+
+    def serve_pose(self, t_serve: float) -> dict:
+        """Was a player in a serving pose just before the ball left the hand?
+        Looks at up to 4 frames from 0.7 s before the serve to just after."""
+        frames = [(ft, f) for ft, f in self.recent_frames if t_serve - 0.7 <= ft <= t_serve + 0.15]
+        if len(frames) > 4:
+            step = (len(frames) - 1) / 3
+            frames = [frames[round(i * step)] for i in range(4)]
+        if not frames:
+            return {"ran": False}
+        boxes = [b for _, f in frames for b in self.actions(f)]
+        if not boxes:
+            return {"ran": True, "seen": False}
+        best = max(boxes, key=lambda b: b["conf"])
+        return {"ran": True, "seen": True, "h": round(best["h"], 4), "x": round(best["x"], 4),
+                "y": round(best["y"], 4), "conf": round(best["conf"], 2)}
 
     def find_net(self, frame: np.ndarray, first: bool):
         """Look for the net in the median of the last few frames sent for it.
@@ -123,7 +144,17 @@ class Session:
                 self.set_court(self.court_corners)
         cands = self.detector(frame)
         self.last_cands = [[round(c.x, 4), round(c.y, 4), round(c.score, 2), round(c.size, 4)] for c in cands[:30]]
-        return self.tracker.update(t, cands)
+        if self.actions is None:
+            return self.tracker.update(t, cands)
+        small = frame if w <= 960 else cv2.resize(frame, (960, int(round(h * 960 / w))), interpolation=cv2.INTER_AREA)
+        self.recent_frames = [(ft, f) for ft, f in self.recent_frames if t - 1.5 <= ft < t] + [(t, small)]
+        out = self.tracker.update(t, cands)
+        for ev in list(out):
+            if ev["type"] == "serve_start" and ev.get("confidence") != "missed serve":
+                pose = self.serve_pose(ev["t"])
+                self.tracker.note_serve_pose(ev["t"], pose)
+                out.append({"type": "serve_pose", "t": ev["t"], **pose})
+        return out
 
 
     def scout(self, t: float, cands) -> list[dict]:
@@ -183,9 +214,13 @@ def extension_version():
         return None
 
 
+ACTIONS = None  # the optional action model, loaded once at startup
+
+
 async def handler(ws, detector_factory, capture_width, detector_kind=None):
     log.info("Overlay connected from %s", ws.remote_address)
     session = Session(detector_factory)
+    session.actions = ACTIONS
     hello = {
         "type": "hello",
         "capture_width": capture_width,
@@ -263,6 +298,11 @@ async def main_async(args):
     else:
         kind = "model"
         log.info("Ball detector: AI model on %s", getattr(det, "device", None) or "cpu")
+    global ACTIONS
+    if kind == "model":
+        ACTIONS = make_action_detector(args.device)
+        log.info("Serve check with the action model: %s", "on" if ACTIONS else
+                 "off (no models/volleyvision_actions.pt; see HANDOFF.md)")
     if args.capture_width is None:
         args.capture_width = default_width(det)
     log.info("Frames up to %d px wide", args.capture_width)

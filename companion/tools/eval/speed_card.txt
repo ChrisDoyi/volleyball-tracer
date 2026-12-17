@@ -1,0 +1,1765 @@
+clip t label km/h sd status
+clip9 corners unavailable
+clip19 corners unavailable
+clip13 corners unavailable
+clip8 corners unavailable
+clip17 corners unavailable
+clip1 4.0 serve 25 0.1 shown
+clip1 4.867 free 27 7.0 residual
+clip1 6.467 dig 23 4.1 uncertainty
+clip1 6.633 set - - no fit
+clip1 7.067 attack 13 0.4 shown
+clip1 7.467 dig 27 37.6 few points
+clip1 7.767 dig 75 38.8 few points
+clip1 7.933 set 80 111.2 few points
+clip1 9.467 set 28 0.3 shown
+clip1 9.733 dig - - no fit
+clip1 11.233 set 30 1.7 shown
+clip1 12.4 attack 18 1.6 shown
+clip1 12.9 dig 43 3.4 shown
+clip1 15.167 set 28 6.2 uncertainty
+clip1 15.9 attack 19 78.5 few points
+clip1 16.4 dig 24 5.9 few points
+clip1 16.633 set 33 77.5 few points
+clip1 17.167 attack 118 39.6 few points
+clip1 19.3 serve 174 157.7 uncertainty
+clip1 19.833 receive - - no fit
+clip1 21.0 set 89 61.8 residual
+clip1 23.3 serve 33 1.8 independent uncertainty
+clip1 23.533 attack 141 39.0 few points
+clip1 24.367 block 65 4.5 origin or speed limits
+clip1 24.567 dig 38 20.1 few points
+clip1 24.767 dig 139 31.5 few points
+clip1 25.1 set 17 9.4 few points
+clip1 25.667 attack - - no fit
+clip1 27.067 dig 24 1.7 shown
+clip1 27.233 set 610 263.7 few points
+clip1 28.133 set 24 1.7 shown
+clip1 28.5 attack 138 17.5 residual
+clip1 28.867 dig 148 32.7 few points
+clip1 29.567 dig 53 10.1 uncertainty
+clip1 30.367 set 57 51.3 residual
+clip1 31.6 serve 531 99.1 residual
+clip1 32.067 receive 11 1.2 independent uncertainty
+clip1 33.333 set - - no fit
+clip1 38.2 serve 304 121.2 uncertainty
+clip1 38.5 receive 1077 257.4 few points
+clip1 39.333 set 23 4.7 uncertainty
+clip1 40.167 serve 88 4.8 origin or speed limits
+clip1 40.733 receive - - no fit
+clip1 41.7 set 12 1.3 shown
+clip1 42.533 attack 19 0.1 shown
+clip1 42.7 dig 1030 628.3 few points
+clip1 43.267 set 36 12.6 uncertainty
+clip1 44.7 attack 29 0.5 shown
+clip1 44.867 dig - - no fit
+clip1 46.167 set 30 0.8 shown
+clip1 46.4 attack 245 165.5 few points
+clip1 47.433 dig 35 3.9 shown
+clip1 47.833 set 57 19.1 few points
+clip1 48.867 attack 19 0.8 origin or speed limits
+clip1 56.067 serve 70 19.8 uncertainty
+clip1 56.767 receive 22 7.7 uncertainty
+clip1 58.4 set 31 1.4 residual
+clip1 58.567 attack 1264 661.6 few points
+clip1 59.267 dig 33 7.3 residual
+clip1 59.467 set 309 86.0 few points
+clip1 59.667 attack 97 67.4 few points
+clip1 59.967 block 39 4.4 few points
+clip1 60.333 dig 72 22.8 uncertainty
+clip1 62.033 set 20 0.1 shown
+clip1 63.4 attack 23 6.6 uncertainty
+clip1 63.8 block 24 29.5 few points
+clip1 64.9 dig 21 1.1 shown
+clip1 65.167 set 41 35.8 few points
+clip1 65.533 attack 71 42.0 residual
+clip1 66.533 dig 12 1.2 origin or speed limits
+clip1 66.933 set 38 12.8 uncertainty
+clip1 67.367 attack 23 2.1 shown
+clip1 67.767 dig 110 55.5 few points
+clip1 69.3 attack 32 0.1 shown
+clip1 69.567 dig 225 21.3 few points
+clip1 70.867 set 36 7.1 residual
+clip1 72.333 attack 495 172.5 few points
+clip1 73.633 block 10 1.6 origin or speed limits
+clip1 75.067 dig 26 0.2 origin or speed limits
+clip1 76.1 set 49 12.3 uncertainty
+clip1 76.633 attack 44 56.6 few points
+clip1 77.133 serve 39 4.7 independent uncertainty
+clip1 78.0 receive 18 0.6 origin or speed limits
+clip1 78.567 set 40 30.3 residual
+clip1 80.6 serve 317 140.4 few points
+clip1 83.467 serve 47 23.9 uncertainty
+clip1 83.767 attack - - no fit
+clip1 84.533 serve 20 3.3 shown
+clip1 84.733 receive - - no fit
+clip1 86.033 set 28 0.2 shown
+clip1 87.167 set 23 0.2 shown
+clip1 87.633 attack 6 17.3 uncertainty
+clip1 89.3 dig 33 0.4 shown
+clip1 89.767 set 336 79.8 residual
+clip1 91.3 attack 79 82.8 few points
+clip1 91.467 dig 625 1097.3 few points
+clip1 91.833 set 82 36.4 few points
+clip1 92.033 attack 474 201.3 few points
+clip1 93.167 block 22 1.4 shown
+clip1 94.067 dig 16 0.1 shown
+clip1 94.3 set 34 38.5 few points
+clip1 94.7 serve 221 72.6 uncertainty
+clip1 94.967 attack 135 171.2 few points
+clip1 95.367 block 19 19.1 uncertainty
+clip1 95.933 dig 30 13.0 uncertainty
+clip1 96.5 dig 72 46.1 uncertainty
+clip1 100.433 serve 17 11.2 uncertainty
+clip1 101.033 serve 117 6.0 residual
+clip1 101.6 receive 14 0.6 shown
+clip1 102.733 set 25 0.3 shown
+clip1 104.567 attack 27 0.6 shown
+clip1 106.867 dig 27 0.6 shown
+clip1 107.1 set 113 24.6 few points
+clip1 107.633 attack 63 55.5 few points
+clip1 108.1 dig 38 6.8 uncertainty
+clip1 115.233 serve 17 94.3 uncertainty
+clip1 130.967 serve 20 4.5 uncertainty
+clip1 132.033 serve 69 2.1 origin or speed limits
+clip1 132.267 receive 64 29.9 few points
+clip1 133.6 set 26 0.5 shown
+clip1 134.933 attack 32 0.1 shown
+clip1 135.2 dig 90 50.5 few points
+clip1 135.567 set - - no fit
+clip1 136.667 attack 38 2.2 shown
+clip1 140.3 dig - - no fit
+clip1 140.533 dig 104 61.9 few points
+clip1 140.867 set 45 36.3 few points
+clip1 143.633 dig 143 41.1 residual
+clip1 145.067 set 35 0.2 shown
+clip1 145.733 attack 75 33.8 few points
+clip1 148.033 serve 54 20.7 few points
+clip1 148.2 receive 117 149.9 few points
+clip1 148.9 dig 13 3.4 uncertainty
+clip1 149.1 dig 9 53.0 few points
+clip1 157.1 serve 32 2.1 independent uncertainty
+clip1 158.4 set 22 0.4 residual
+clip1 158.867 attack - - no fit
+clip1 159.167 attack 70 27.6 uncertainty
+clip1 159.567 dig - - no fit
+clip1 161.067 set 45 3.4 origin or speed limits
+clip1 161.9 attack 26 3.5 shown
+clip1 162.167 dig 16 43.2 uncertainty
+clip1 163.933 set 22 0.2 shown
+clip1 164.467 attack 65 52.9 few points
+clip1 164.833 dig 169 56.4 few points
+clip1 165.267 set 103 23.3 residual
+clip1 165.533 attack 221 165.0 few points
+clip1 166.4 attack 59 30.4 uncertainty
+clip1 169.1 dig 23 1.4 residual
+clip1 169.5 attack 70 13.0 uncertainty
+clip1 169.7 dig 76 110.1 few points
+clip1 170.467 set 199 45.6 few points
+clip1 171.933 attack 26 1.4 origin or speed limits
+clip1 172.333 dig 374 77.2 few points
+clip1 173.0 attack 89 32.2 uncertainty
+clip1 173.467 dig 175 87.6 residual
+clip1 173.733 set 14 42.4 uncertainty
+clip1 174.3 serve 20 4.7 uncertainty
+clip1 174.533 attack 102 79.2 few points
+clip1 175.333 block 13 2.3 shown
+clip1 176.0 dig 79 44.0 uncertainty
+clip1 179.233 serve 28 2.1 shown
+clip2 2.383 serve 46 5.5 few points
+clip2 4.183 receive - - no fit
+clip2 7.017 set - - no fit
+clip2 7.333 set 21 9.2 uncertainty
+clip2 7.717 serve 65 22.6 uncertainty
+clip2 8.217 receive 20 15.9 uncertainty
+clip2 9.083 dig 48 22.6 uncertainty
+clip2 14.833 serve 27 8.9 uncertainty
+clip2 16.133 set 29 1.8 origin or speed limits
+clip2 17.067 attack 95 38.1 uncertainty
+clip2 25.567 serve 50 19.3 uncertainty
+clip2 26.45 serve 402 163.1 uncertainty
+clip2 26.783 serve 180 126.2 few points
+clip2 27.517 attack - - no fit
+clip2 29.167 serve 65 53.3 few points
+clip2 29.417 receive 69 60.4 few points
+clip2 30.25 serve 65 36.3 few points
+clip2 30.667 dig 15 1.8 speed disagreement
+clip2 30.817 set - - no fit
+clip2 32.15 attack 13 0.3 shown
+clip2 39.85 serve 26 13.4 uncertainty
+clip2 42.933 serve 128 152.0 few points
+clip2 44.017 serve 25 23.0 uncertainty
+clip2 44.9 receive 29 17.7 few points
+clip2 45.85 serve 39 11.0 uncertainty
+clip2 46.217 set 8 4.4 uncertainty
+clip2 46.517 attack - - no fit
+clip2 47.033 dig 117 16.8 uncertainty
+clip2 48.183 serve - - no fit
+clip2 50.033 serve 20 23.6 uncertainty
+clip2 52.05 serve 60 0.9 shown
+clip2 53.917 receive 38 0.0 shown
+clip2 54.033 attack 161 28.1 uncertainty
+clip2 55.317 block 27 0.1 shown
+clip2 56.167 dig 8 0.9 independent uncertainty
+clip2 57.0 set 19 3.1 independent uncertainty
+clip2 59.367 serve 15 70.4 few points
+clip2 59.65 serve 593 222.4 few points
+clip2 59.817 attack 91 16.0 uncertainty
+clip2 60.533 dig 19 0.9 shown
+clip2 60.767 dig 22 8.9 uncertainty
+clip2 61.267 set 56 91.7 few points
+clip2 66.65 serve 297 186.3 uncertainty
+clip2 68.683 serve 58 1.0 shown
+clip2 69.933 set 26 0.3 shown
+clip2 71.283 set 29 0.1 shown
+clip2 71.717 attack 59 1.7 shown
+clip2 71.767 dig - - no fit
+clip2 75.833 serve 32 0.6 shown
+clip2 76.3 receive 29 2.5 shown
+clip2 76.417 set 313 119.9 few points
+clip2 76.717 attack 90 16.6 uncertainty
+clip2 77.533 serve 16 1.0 residual
+clip2 79.367 receive 35 0.9 shown
+clip2 79.767 serve 65 46.5 uncertainty
+clip2 80.467 set 44 8.5 uncertainty
+clip2 80.6 serve 59 84.3 uncertainty
+clip2 81.217 attack 144 12.7 residual
+clip2 81.85 dig 35 19.1 uncertainty
+clip2 82.4 set 564 171.2 uncertainty
+clip2 84.533 serve 35 0.0 shown
+clip2 85.517 serve 53 1.3 shown
+clip2 86.9 receive 34 0.2 shown
+clip2 87.417 set 16 0.7 shown
+clip2 87.75 attack 95 4.5 independent uncertainty
+clip2 89.05 dig 44 0.6 shown
+clip2 92.067 serve 44 4.2 residual
+clip2 92.333 serve 14 5.6 uncertainty
+clip2 92.767 set 42 20.2 uncertainty
+clip2 93.383 serve 13 0.9 shown
+clip2 93.583 receive 24 1.1 speed disagreement
+clip2 93.867 dig 20 1.1 origin or speed limits
+clip2 94.35 set 11 1.6 few points
+clip2 95.267 attack 75 8.2 independent uncertainty
+clip2 105.35 serve 47 0.5 shown
+clip2 106.683 receive 28 0.4 shown
+clip2 106.85 set 104 43.7 few points
+clip2 107.217 attack 31 8.4 uncertainty
+clip2 107.733 dig 40 1.0 speed disagreement
+clip2 108.083 dig 27 4.7 uncertainty
+clip2 108.283 set - - no fit
+clip2 108.8 attack 9 3.3 uncertainty
+clip2 109.267 dig 66 8.4 independent uncertainty
+clip2 109.4 set 51 29.6 uncertainty
+clip2 109.683 attack 34 11.3 uncertainty
+clip2 109.967 block 24 8.7 uncertainty
+clip2 110.783 serve 33 7.7 uncertainty
+clip2 111.65 receive 40 1.3 origin or speed limits
+clip2 112.533 serve - - no fit
+clip2 112.9 set 12 0.7 independent uncertainty
+clip2 113.433 attack 39 9.5 uncertainty
+clip2 114.733 serve 224 50.7 uncertainty
+clip2 115.533 receive 21 2.0 residual
+clip2 116.067 set - - no fit
+clip2 117.383 serve 61 18.0 uncertainty
+clip2 124.067 serve 21 39.7 uncertainty
+clip2 124.833 attack 61 6.4 origin or speed limits
+clip2 125.75 serve 77 1.5 shown
+clip2 125.983 receive 29 2.3 residual
+clip2 126.967 dig 18 48.6 uncertainty
+clip2 127.333 set - - no fit
+clip2 128.683 dig 28 0.2 shown
+clip2 128.867 set 68 20.3 uncertainty
+clip2 129.333 attack 16 3.8 uncertainty
+clip2 130.6 set 22 0.1 shown
+clip2 131.583 attack 18 0.4 shown
+clip2 131.7 dig 42 23.2 few points
+clip2 132.05 set 10 5.8 uncertainty
+clip2 132.283 attack 189 25.9 uncertainty
+clip2 132.583 block 96 23.3 uncertainty
+clip2 132.7 dig 116 37.3 few points
+clip2 134.233 set 40 0.5 shown
+clip2 137.583 serve 49 51.5 uncertainty
+clip2 138.7 serve 43 14.5 residual
+clip2 139.167 serve 14 4.1 residual
+clip2 140.05 receive 36 4.8 residual
+clip2 140.65 set 40 0.5 shown
+clip2 142.45 serve 194 54.4 uncertainty
+clip2 149.717 serve 43 19.5 uncertainty
+clip2 152.433 serve 56 0.7 shown
+clip2 153.9 receive 30 0.1 shown
+clip2 155.333 set 31 0.0 shown
+clip2 155.983 attack 63 1.9 speed disagreement
+clip2 156.9 dig 26 62.7 uncertainty
+clip2 157.167 set 93 14.3 uncertainty
+clip2 157.25 attack 149 69.0 few points
+clip2 157.367 dig 68 27.3 uncertainty
+clip2 157.9 dig - - no fit
+clip2 158.05 set 33 39.8 few points
+clip2 158.8 attack 15 0.1 shown
+clip2 158.917 dig 64 26.9 few points
+clip2 160.6 set 35 0.2 shown
+clip2 161.5 attack 9 0.7 shown
+clip2 161.95 dig 24 7.0 residual
+clip2 162.1 set 29 2.0 independent uncertainty
+clip2 162.65 attack 33 7.4 residual
+clip2 162.817 dig 26 5.8 uncertainty
+clip2 163.55 set 24 6.3 uncertainty
+clip2 167.717 serve 98 67.3 uncertainty
+clip2 168.283 attack 388 74.5 uncertainty
+clip2 169.3 serve 78 46.8 few points
+clip2 176.967 serve 29 29.9 residual
+clip2 178.333 serve 17 29.6 uncertainty
+clip2 178.867 serve 34 52.6 uncertainty
+clip3 0.867 serve - - no fit
+clip3 0.983 receive 45 14.4 uncertainty
+clip3 1.167 set - - no fit
+clip3 1.433 attack 98 50.7 few points
+clip3 1.517 dig - - no fit
+clip3 1.667 dig 9 9.9 uncertainty
+clip3 2.483 serve 11 9.8 residual
+clip3 2.633 dig 9 8.3 uncertainty
+clip3 2.867 set 18 13.6 residual
+clip3 3.467 attack 106 33.6 few points
+clip3 4.567 serve - - no fit
+clip3 5.983 serve 14 11.6 residual
+clip3 6.2 receive 22 11.9 uncertainty
+clip3 6.633 set 19 7.2 few points
+clip3 7.133 dig 155 20.5 uncertainty
+clip3 7.267 dig 25 11.5 uncertainty
+clip3 8.383 set - - no fit
+clip3 11.183 serve 117 170.7 uncertainty
+clip3 12.25 serve 6 2.0 uncertainty
+clip3 24.467 serve 28 0.2 shown
+clip3 25.467 receive 26 0.3 shown
+clip3 27.15 set 34 0.1 shown
+clip3 27.8 attack 55 0.9 shown
+clip3 28.033 set 33 1.7 no independent fit
+clip3 29.633 attack 19 0.9 origin or speed limits
+clip3 31.067 set 31 0.1 shown
+clip3 31.633 attack 47 1.0 shown
+clip3 33.333 dig 34 0.0 shown
+clip3 34.683 set 29 0.1 shown
+clip3 35.583 attack 28 0.8 residual
+clip3 36.15 dig 11 0.9 shown
+clip3 37.433 serve 30 0.8 shown
+clip3 38.017 dig 30 7.3 uncertainty
+clip3 38.967 set - - no fit
+clip3 40.183 serve 755 132.6 residual
+clip3 40.4 serve 35 61.3 uncertainty
+clip3 40.9 attack 27 7.0 uncertainty
+clip3 41.35 dig 10 3.5 uncertainty
+clip3 41.733 set 18 4.3 uncertainty
+clip3 42.083 attack 10 3.7 uncertainty
+clip3 42.2 dig 77 30.5 uncertainty
+clip3 43.017 set - - no fit
+clip3 43.267 attack 9 10.2 uncertainty
+clip3 43.583 dig 8 4.0 residual
+clip3 43.75 set 46 13.9 uncertainty
+clip3 44.4 attack 15 0.1 shown
+clip3 44.6 dig 8 7.5 uncertainty
+clip3 45.517 set 78 24.4 residual
+clip3 46.3 attack 22 1.0 shown
+clip3 54.417 serve 51 1.2 residual
+clip3 55.633 set 20 0.1 shown
+clip3 57.183 set 31 0.0 shown
+clip3 57.983 attack 14 0.7 shown
+clip3 59.15 dig 21 0.0 shown
+clip3 60.767 set 34 0.1 shown
+clip3 60.95 attack 84 4.4 independent uncertainty
+clip3 61.05 block 24 1.9 few points
+clip3 62.95 set 24 0.0 shown
+clip3 63.1 attack 40 32.5 few points
+clip3 63.35 dig 21 2.8 shown
+clip3 64.367 set 25 4.5 few points
+clip3 66.0 attack 36 8.5 uncertainty
+clip3 66.317 dig 44 20.5 residual
+clip3 67.433 set 16 1.0 shown
+clip3 71.1 serve 126 62.1 uncertainty
+clip3 74.183 serve 81 19.0 uncertainty
+clip3 74.567 attack - - no fit
+clip3 74.85 dig 28 18.8 uncertainty
+clip3 75.083 set 20 21.2 uncertainty
+clip3 75.35 attack 53 42.0 uncertainty
+clip3 77.55 serve 21 10.4 uncertainty
+clip3 78.833 serve 36 0.5 shown
+clip3 79.2 receive 38 1.5 independent uncertainty
+clip3 80.55 set 14 0.7 origin or speed limits
+clip3 81.033 set 21 0.5 shown
+clip3 81.233 attack 24 11.3 uncertainty
+clip3 81.55 dig - - no fit
+clip3 81.683 dig 45 36.5 uncertainty
+clip3 82.483 dig 28 2.3 shown
+clip3 83.367 serve 151 132.7 residual
+clip3 85.017 serve 11 9.7 uncertainty
+clip3 90.15 serve 47 18.4 residual
+clip3 91.25 serve - - no fit
+clip3 92.25 receive 58 4.9 residual
+clip3 92.95 serve 38 2.3 residual
+clip3 99.05 serve 44 41.4 uncertainty
+clip3 104.45 serve 36 2.6 speed disagreement
+clip3 105.067 free 42 0.8 shown
+clip3 106.483 set 27 0.0 shown
+clip3 108.183 attack 37 0.1 shown
+clip3 108.3 dig 198 91.8 few points
+clip3 108.883 set 7 0.8 shown
+clip3 109.2 attack 52 21.1 residual
+clip3 109.783 dig 19 54.5 few points
+clip3 110.833 serve 29 9.3 uncertainty
+clip3 111.133 set 9 1.1 independent uncertainty
+clip3 112.267 attack 19 0.1 shown
+clip3 113.317 dig 19 0.1 residual
+clip3 133.383 serve 54 5.2 few points
+clip3 134.333 serve 60 2.0 residual
+clip3 134.933 receive 28 4.5 uncertainty
+clip3 135.067 set - - no fit
+clip3 136.017 serve 12 2.3 origin or speed limits
+clip3 137.083 attack 57 17.0 residual
+clip3 137.6 serve 38 37.8 uncertainty
+clip3 142.183 serve - - no fit
+clip3 142.8 receive 39 111.7 uncertainty
+clip3 145.033 serve 28 8.7 uncertainty
+clip3 146.267 dig 80 10.7 independent uncertainty
+clip3 146.95 serve 457 221.8 residual
+clip3 151.583 serve 49 1.2 shown
+clip3 151.95 receive 34 1.3 speed disagreement
+clip3 153.3 serve 14 0.7 no independent fit
+clip3 154.65 set 28 0.1 shown
+clip3 154.733 attack 97 11.7 few points
+clip3 154.967 block 17 3.0 independent uncertainty
+clip3 155.517 dig 69 19.4 few points
+clip3 156.35 set 60 55.5 uncertainty
+clip3 156.7 attack 28 13.9 uncertainty
+clip3 157.4 dig 11 66.2 few points
+clip3 157.75 serve 12 7.4 uncertainty
+clip3 158.3 set 10 1.2 independent uncertainty
+clip3 159.067 attack - - no fit
+clip3 159.417 serve 38 17.0 uncertainty
+clip3 159.683 receive 23 5.0 uncertainty
+clip3 160.85 set 22 0.0 shown
+clip3 160.933 attack 20 17.6 few points
+clip3 161.183 dig 24 12.3 residual
+clip3 161.467 set 18 4.4 residual
+clip3 162.017 attack 6 0.5 shown
+clip3 162.1 dig 82 29.8 few points
+clip3 162.433 dig 13 0.2 shown
+clip3 162.7 set 44 9.2 residual
+clip3 162.867 attack 27 7.5 uncertainty
+clip3 163.133 dig 16 6.5 residual
+clip3 163.5 set 13 0.3 shown
+clip3 163.767 attack 14 2.5 residual
+clip3 171.3 serve 40 0.6 shown
+clip3 173.067 receive 35 0.1 residual
+clip3 173.533 set 41 27.1 uncertainty
+clip3 175.95 attack 26 0.1 shown
+clip3 177.25 dig 27 0.1 shown
+clip3 179.183 set 303 81.4 residual
+clip4 6.4 serve 62 2.6 residual
+clip4 7.517 receive 20 0.4 shown
+clip4 8.417 set 23 0.1 shown
+clip4 8.983 attack 69 1.5 speed disagreement
+clip4 12.367 serve 76 17.4 uncertainty
+clip4 12.483 receive 21 62.6 uncertainty
+clip4 12.683 set 585 310.2 uncertainty
+clip4 13.867 attack - - no fit
+clip4 14.1 serve 53 288.9 few points
+clip4 14.417 receive 20 5.0 uncertainty
+clip4 14.517 set 42 24.2 few points
+clip4 14.883 attack 20 1.6 speed disagreement
+clip4 15.033 dig 14 10.5 uncertainty
+clip4 15.183 set 18 10.0 uncertainty
+clip4 15.517 attack 63 51.5 few points
+clip4 17.333 serve 94 89.7 uncertainty
+clip4 25.817 serve 53 1.4 shown
+clip4 27.6 serve 41 0.0 shown
+clip4 28.9 set 34 0.1 shown
+clip4 29.233 attack 34 2.2 shown
+clip4 30.783 dig 31 1.2 residual
+clip4 32.3 set 36 0.1 shown
+clip4 32.867 attack 62 2.2 speed disagreement
+clip4 33.217 dig 36 1.3 independent uncertainty
+clip4 34.2 set 27 0.2 shown
+clip4 36.317 attack 45 0.1 residual
+clip4 37.417 dig 22 0.4 shown
+clip4 37.55 set 33 17.0 few points
+clip4 38.85 set 24 0.1 shown
+clip4 39.317 attack 17 0.4 shown
+clip4 39.4 dig 329 212.7 few points
+clip4 40.517 set 21 0.2 shown
+clip4 41.317 attack 9 0.5 shown
+clip4 43.117 free 35 0.0 shown
+clip4 44.9 dig 30 0.0 shown
+clip4 45.033 set 24 3.5 independent uncertainty
+clip4 46.233 attack 20 0.2 shown
+clip4 46.383 dig - - no fit
+clip4 46.733 set 69 18.7 uncertainty
+clip4 47.117 attack 51 8.0 uncertainty
+clip4 48.417 serve 22 15.1 residual
+clip4 61.05 serve 38 5.3 origin or speed limits
+clip4 61.6 receive 176 58.5 uncertainty
+clip4 64.85 serve 27 1.6 shown
+clip4 65.883 free 36 1.2 shown
+clip4 67.683 set 36 0.1 shown
+clip4 67.867 attack - - no fit
+clip4 68.15 block 16 2.0 independent uncertainty
+clip4 68.3 dig 38 1.3 independent uncertainty
+clip4 69.45 set 10 5.2 uncertainty
+clip4 70.567 attack 26 0.0 shown
+clip4 71.883 set 19 0.0 shown
+clip4 72.3 attack 25 0.8 independent uncertainty
+clip4 77.683 serve 188 1733.7 uncertainty
+clip4 78.317 receive 2794 1361.4 uncertainty
+clip4 78.45 set - - no fit
+clip4 79.216 dig 24 2.6 independent uncertainty
+clip4 84.333 serve 690 202.5 few points
+clip4 88.25 serve 49 1.0 shown
+clip4 88.416 receive - - no fit
+clip4 89.85 set 29 0.1 shown
+clip4 91.317 attack 30 0.1 shown
+clip4 91.516 attack 58 5.1 independent uncertainty
+clip4 91.95 dig 26 1.0 shown
+clip4 92.2 dig 26 0.9 shown
+clip4 93.117 dig 17 0.2 shown
+clip4 94.266 dig 16 0.2 shown
+clip4 98.266 serve 249 33.3 uncertainty
+clip4 99.266 receive 63 4.3 independent uncertainty
+clip4 99.65 set 22 14.4 few points
+clip4 100.117 attack 27 11.5 uncertainty
+clip4 101.333 serve 99 27.8 uncertainty
+clip4 101.716 serve 89 31.8 uncertainty
+clip4 106.117 serve 22 0.2 shown
+clip4 107.117 serve 42 1.6 speed disagreement
+clip4 108.683 receive 36 0.1 shown
+clip4 110.133 set 29 0.1 shown
+clip4 110.883 attack 19 1.0 shown
+clip4 112.367 dig 32 0.1 shown
+clip4 113.666 set 32 0.1 shown
+clip4 114.166 attack 46 3.1 residual
+clip4 115.083 dig 38 5.3 independent uncertainty
+clip4 119.716 serve 31 31.1 uncertainty
+clip4 123.516 serve 97 10.7 residual
+clip4 124.533 serve 22 15.8 residual
+clip4 125.283 serve 45 1.4 residual
+clip4 135.183 serve 48 0.4 shown
+clip4 136.766 receive 31 0.0 shown
+clip4 138.266 set 33 0.1 shown
+clip4 138.766 attack 53 1.9 speed disagreement
+clip4 139.0 dig 41 1.2 shown
+clip4 139.05 set - - no fit
+clip4 141.8 serve 25 20.7 uncertainty
+clip4 141.95 receive - - no fit
+clip4 142.15 attack 14 3.4 uncertainty
+clip4 142.583 dig 13 0.8 shown
+clip4 143.266 dig 16 0.6 shown
+clip4 143.633 set 71 40.3 few points
+clip4 149.8 serve 37 0.3 shown
+clip4 153.133 serve 158 129.6 uncertainty
+clip4 153.883 receive 51 6.1 independent uncertainty
+clip4 154.233 set 164 24.8 uncertainty
+clip4 154.416 attack 95 56.4 uncertainty
+clip4 154.633 dig 314 81.1 uncertainty
+clip4 154.966 set 143 34.2 uncertainty
+clip4 155.233 attack 131 71.3 uncertainty
+clip4 157.433 serve 18 4.8 uncertainty
+clip4 158.483 serve 54 0.9 shown
+clip4 160.1 receive 35 0.1 shown
+clip4 161.4 set 29 0.1 shown
+clip4 161.483 attack 220 95.6 few points
+clip4 162.55 block 24 0.2 shown
+clip4 162.85 dig 32 1.0 independent uncertainty
+clip4 163.966 set 20 0.1 shown
+clip4 165.466 attack 34 0.1 shown
+clip4 166.333 free 29 0.6 shown
+clip4 167.933 dig 31 0.0 shown
+clip4 169.583 set 35 0.1 shown
+clip4 169.666 attack 105 40.3 few points
+clip4 170.7 block 53 0.8 shown
+clip4 173.816 serve 33 9.3 uncertainty
+clip4 174.3 receive 14 0.2 shown
+clip4 174.766 set 13 0.1 shown
+clip4 174.933 attack 16 3.2 uncertainty
+clip4 175.35 dig 21 3.0 independent uncertainty
+clip4 175.6 set 38 14.0 uncertainty
+clip4 175.983 attack 55 5.2 few points
+clip4 176.1 dig 12 18.1 uncertainty
+clip4 176.5 set 16 0.5 shown
+clip4 177.066 attack 18 0.1 shown
+clip4 177.616 dig 15 1.9 residual
+clip4 178.066 set 32 17.8 residual
+clip4 178.366 attack 37 3.5 independent uncertainty
+clip4 178.55 dig 18 1.0 independent uncertainty
+clip4 179.216 dig 30 3.2 independent uncertainty
+clip5 2.967 serve 77 36.3 few points
+clip5 3.183 receive 72 4.8 speed disagreement
+clip5 3.7 attack 85 4.9 shown
+clip5 5.4 dig 37 0.1 origin or speed limits
+clip5 5.567 set - - no fit
+clip5 6.817 attack 30 0.1 shown
+clip5 7.0 dig 476 79.9 few points
+clip5 9.35 dig - - no fit
+clip5 11.883 set 8 11.9 uncertainty
+clip5 12.617 attack 119 3.4 speed disagreement
+clip5 14.233 dig 38 0.2 shown
+clip5 15.217 set 35 0.5 shown
+clip5 15.5 attack 38 12.1 uncertainty
+clip5 16.117 block 26 1.0 shown
+clip5 17.467 dig 35 0.6 origin or speed limits
+clip5 18.25 dig 39 2.6 shown
+clip5 18.933 set 14 2.1 independent uncertainty
+clip5 19.8 attack 63 1.7 speed disagreement
+clip5 24.85 serve 71 4.6 independent uncertainty
+clip5 25.083 receive 78 17.2 few points
+clip5 27.167 set 49 1.3 residual
+clip5 28.55 set 32 0.1 shown
+clip5 29.067 attack 66 3.6 independent uncertainty
+clip5 29.933 dig 22 0.5 shown
+clip5 30.283 set 28 1.6 independent uncertainty
+clip5 31.433 attack - - no fit
+clip5 31.65 attack - - no fit
+clip5 31.917 dig 56 31.8 uncertainty
+clip5 32.85 attack 29 3.8 shown
+clip5 34.55 dig 36 0.1 shown
+clip5 35.533 set 29 0.3 shown
+clip5 35.683 attack 424 308.1 residual
+clip5 36.867 block 374 462.8 few points
+clip5 38.767 dig 19 2.1 origin or speed limits
+clip5 39.1 set 142 16.1 independent uncertainty
+clip5 39.9 attack 955 165.7 uncertainty
+clip5 41.0 dig 14 6.6 uncertainty
+clip5 41.267 set 56 22.5 few points
+clip5 41.617 attack - - no fit
+clip5 41.867 dig 25 32.5 few points
+clip5 42.9 set 676 489.3 few points
+clip5 46.05 attack 29 0.6 origin or speed limits
+clip5 46.267 dig 227 39.1 uncertainty
+clip5 46.383 set - - no fit
+clip5 47.0 attack 98 6.7 independent uncertainty
+clip5 48.267 dig 21 4.1 few points
+clip5 48.817 set 273 132.4 few points
+clip5 50.75 attack 32 2.3 origin or speed limits
+clip5 50.867 block 666 184.3 few points
+clip5 51.033 dig 759 133.2 few points
+clip5 51.433 set 629 1881.7 few points
+clip5 52.283 attack 15 1.0 shown
+clip5 53.133 dig 21 3.8 uncertainty
+clip5 53.817 dig 31 4.4 origin or speed limits
+clip5 55.05 set 68 46.4 uncertainty
+clip5 55.45 set 49 3.5 residual
+clip5 56.15 attack 59 4.6 shown
+clip5 57.817 dig 35 0.2 shown
+clip5 58.833 set 30 0.6 shown
+clip5 58.9 attack 62 57.8 uncertainty
+clip5 59.833 attack 49 3.3 independent uncertainty
+clip5 59.933 dig 64 22.9 few points
+clip5 61.083 set 30 0.4 shown
+clip5 64.983 serve 36 0.1 shown
+clip5 65.483 set 14 2.0 independent uncertainty
+clip5 65.7 attack 105 17.4 few points
+clip5 66.333 dig 125 113.9 uncertainty
+clip5 70.233 serve 197 21.1 residual
+clip5 70.617 receive 28 48.3 uncertainty
+clip5 71.8 dig 47 1.3 origin or speed limits
+clip5 72.517 set 7 1.6 origin or speed limits
+clip5 73.45 set 21 0.7 shown
+clip5 75.883 serve 75 6.9 independent uncertainty
+clip5 76.217 receive 351 105.9 few points
+clip5 76.367 dig 155 199.3 few points
+clip5 76.55 set 32 17.2 uncertainty
+clip5 76.917 attack 43 23.9 few points
+clip5 77.833 serve 21 17.6 uncertainty
+clip5 78.183 attack 133 16.4 origin or speed limits
+clip5 78.767 attack 84 4.2 independent uncertainty
+clip5 81.3 serve 76 3.4 independent uncertainty
+clip5 81.65 attack 70 9.4 independent uncertainty
+clip5 82.1 dig 30 3.4 few points
+clip5 83.617 set 26 0.2 shown
+clip5 83.933 attack 41 13.3 uncertainty
+clip5 84.233 attack 85 5.2 independent uncertainty
+clip5 85.533 dig 37 0.2 shown
+clip5 86.717 set 280 133.4 residual
+clip5 87.317 attack 18 5.5 uncertainty
+clip5 87.6 dig 49 22.5 uncertainty
+clip5 87.883 set - - no fit
+clip5 88.05 attack - - no fit
+clip5 88.167 dig - - no fit
+clip5 88.417 set 36 1.8 independent uncertainty
+clip5 91.283 serve 28 56.4 few points
+clip5 92.117 serve 40 2.4 origin or speed limits
+clip5 92.55 receive 37 8.4 uncertainty
+clip5 93.667 set 17 4.2 uncertainty
+clip5 94.167 attack 39 0.9 independent uncertainty
+clip5 95.35 dig 20 1.3 origin or speed limits
+clip5 95.533 set - - no fit
+clip5 96.5 set 24 0.3 shown
+clip5 96.85 attack 41 2.3 speed disagreement
+clip5 97.517 dig - - no fit
+clip5 99.65 dig 15 7.2 uncertainty
+clip5 99.783 set - - no fit
+clip5 100.15 attack 121 22.3 uncertainty
+clip5 100.35 dig - - no fit
+clip5 100.65 set 35 1.5 independent uncertainty
+clip5 102.3 attack - - no fit
+clip5 104.467 dig 45 0.1 shown
+clip5 105.65 attack 74 35.5 residual
+clip5 107.883 dig 34 0.1 shown
+clip5 108.983 attack 77 14.3 residual
+clip5 111.683 serve 61 60.0 few points
+clip5 112.017 receive - - no fit
+clip5 112.417 dig 24 14.7 uncertainty
+clip5 113.683 serve 30 14.1 uncertainty
+clip5 114.75 set 27 0.3 shown
+clip5 116.117 serve 1086 320.3 few points
+clip5 118.983 serve 54 49.2 uncertainty
+clip5 119.917 serve 67 0.8 shown
+clip5 121.267 receive 29 0.4 shown
+clip5 121.917 set 25 3.2 independent uncertainty
+clip5 122.167 attack 30 13.7 uncertainty
+clip5 123.167 block 23 0.5 shown
+clip5 124.95 dig - - no fit
+clip5 125.35 set 14 2.4 independent uncertainty
+clip5 125.75 attack 405 125.3 residual
+clip5 127.75 dig 21 0.1 shown
+clip5 128.683 set 11 3.2 uncertainty
+clip5 128.983 serve 13 16.7 uncertainty
+clip5 129.583 receive 135 7.3 independent uncertainty
+clip5 130.033 dig 35 5.2 few points
+clip5 131.367 set 24 0.3 shown
+clip5 132.45 set 26 0.3 shown
+clip5 132.6 attack 100 32.3 few points
+clip5 132.933 block - - no fit
+clip5 133.6 dig 100 22.7 uncertainty
+clip5 134.067 serve 25 41.4 uncertainty
+clip5 136.3 serve - - no fit
+clip5 137.283 serve 96 19.1 uncertainty
+clip5 140.183 serve - - no fit
+clip5 141.35 serve 120 40.3 few points
+clip5 141.567 set 33 25.8 few points
+clip5 143.4 serve 42 61.4 uncertainty
+clip5 144.217 serve 175 25.7 uncertainty
+clip5 144.4 attack 183 87.3 few points
+clip5 144.533 block 145 57.0 few points
+clip5 144.817 set 51 6.7 independent uncertainty
+clip5 146.433 serve 20 0.9 origin or speed limits
+clip5 147.483 set 28 0.2 shown
+clip5 148.267 attack 107 8.8 independent uncertainty
+clip5 148.5 dig 60 52.9 few points
+clip5 149.4 set 149 39.5 few points
+clip5 151.917 serve 73 3.2 shown
+clip5 153.917 receive 43 0.1 shown
+clip5 155.083 set 24 0.3 shown
+clip5 155.767 attack 51 2.6 residual
+clip5 157.7 dig - - no fit
+clip5 158.033 set 39 4.4 independent uncertainty
+clip5 159.55 attack 29 0.4 shown
+clip5 160.15 dig 24 5.1 uncertainty
+clip5 162.367 set 23 0.1 shown
+clip5 162.517 attack - - no fit
+clip5 164.083 block 31 0.1 shown
+clip5 164.917 free 130 12.1 residual
+clip5 167.5 dig 34 0.0 shown
+clip5 168.217 attack 60 2.4 speed disagreement
+clip5 169.983 dig 32 0.0 shown
+clip5 170.133 set 140 46.6 few points
+clip5 171.8 attack - - no fit
+clip5 172.05 dig 96 12.8 few points
+clip5 172.85 dig 46 9.8 uncertainty
+clip5 173.067 set 110 32.5 uncertainty
+clip5 174.25 set 20 0.5 shown
+clip5 175.433 attack 30 0.5 shown
+clip5 175.85 set 34 2.6 independent uncertainty
+clip5 176.933 set 12 0.2 shown
+clip5 178.05 attack 24 0.1 shown
+clip5 178.167 dig 75 20.6 few points
+clip5 179.3 set 32 22.9 uncertainty
+clip6 0.287 serve 51 14.6 uncertainty
+clip6 0.591 receive 38 4.0 independent uncertainty
+clip6 1.974 set 8 1.6 origin or speed limits
+clip6 2.328 attack 46 33.1 few points
+clip6 3.526 dig 101 207.5 few points
+clip6 8.402 serve 33 4.8 speed disagreement
+clip6 14.812 serve - - no fit
+clip6 24.007 serve 14 0.4 shown
+clip6 24.597 receive 55 2.2 few points
+clip6 26.841 serve 27 0.2 shown
+clip6 27.415 set 28 0.9 shown
+clip6 28.157 dig 30 18.6 few points
+clip6 52.096 serve 50 11.8 uncertainty
+clip6 52.45 set - - no fit
+clip6 53.024 attack 7 1.0 few points
+clip6 53.699 serve 24 3.6 independent uncertainty
+clip6 55.015 set 26 0.1 shown
+clip6 56.128 attack 22 6.1 uncertainty
+clip6 57.191 attack 58 12.1 uncertainty
+clip6 62.438 serve 43 82.1 few points
+clip6 62.978 serve 23 7.0 uncertainty
+clip6 64.58 receive 14 1.9 independent uncertainty
+clip6 64.698 set - - no fit
+clip6 66.79 attack 12 9.6 uncertainty
+clip6 67.381 dig 107 118.7 residual
+clip6 68.343 set 28 4.9 few points
+clip6 71.565 serve - - no fit
+clip6 71.919 receive 5 2.5 few points
+clip6 72.847 serve 59 1.5 shown
+clip6 74.095 receive 39 0.7 shown
+clip6 75.546 set 22 7.6 uncertainty
+clip6 76.997 attack 39 8.5 few points
+clip6 78.465 set 30 0.3 shown
+clip6 80.152 attack 86 42.5 few points
+clip6 87.76 serve 20 66.1 few points
+clip6 89.667 serve 55 20.2 uncertainty
+clip6 97.832 serve 39 8.8 uncertainty
+clip6 99.452 serve 35 0.1 shown
+clip6 100.65 set 36 1.6 shown
+clip6 101.172 attack 229 87.2 few points
+clip6 110.519 serve 229 111.4 uncertainty
+clip6 115.124 serve 19 21.5 few points
+clip6 115.377 receive - - no fit
+clip6 115.614 dig 18 5.6 uncertainty
+clip6 115.951 dig 12 0.8 independent uncertainty
+clip6 119.393 serve 35 11.7 few points
+clip6 125.162 serve 53 0.9 shown
+clip6 127.626 receive 17 2.6 origin or speed limits
+clip6 128.115 set 31 1.5 independent uncertainty
+clip6 128.874 attack 17 2.0 independent uncertainty
+clip6 129.38 dig 29 11.5 uncertainty
+clip6 131.455 set 18 0.3 shown
+clip6 132.197 attack 23 2.3 independent uncertainty
+clip6 132.653 dig 29 1.7 independent uncertainty
+clip6 133.564 set 14 0.8 shown
+clip6 133.766 set 34 21.4 uncertainty
+clip6 154.281 serve 43 16.3 uncertainty
+clip6 155.934 attack 35 0.2 shown
+clip6 156.997 set 21 0.3 shown
+clip6 164.403 serve 13 11.3 uncertainty
+clip6 164.673 receive 38 8.3 uncertainty
+clip6 165.112 dig 27 14.4 uncertainty
+clip6 165.871 serve 92 36.8 few points
+clip6 166.023 set 29 18.3 few points
+clip6 166.478 attack - - no fit
+clip6 174.728 serve 15 0.2 shown
+clip6 175.369 serve 55 2.3 shown
+clip6 175.791 receive 71 18.0 few points
+clip6 178.018 set 12 1.3 origin or speed limits
+clip6 179.165 attack 76 82.5 few points
+clip6 179.84 attack 47 22.5 uncertainty
+clip7 21.188 serve 153 77.5 uncertainty
+clip7 21.421 receive 178 433.7 few points
+clip7 22.155 set 703 375.2 few points
+clip7 25.993 serve 851 2185.6 uncertainty
+clip7 33.367 serve 7 0.4 shown
+clip7 33.634 receive 22 2.4 few points
+clip7 34.701 free 59 1.1 shown
+clip7 35.969 serve 20 1.9 shown
+clip7 37.337 serve 33 13.7 uncertainty
+clip7 45.245 serve 4 0.9 origin or speed limits
+clip7 45.545 dig 19 8.1 uncertainty
+clip7 52.619 serve 14 1.9 shown
+clip7 53.02 set 59 2.4 shown
+clip7 55.188 serve 11 4.3 uncertainty
+clip7 55.756 receive - - no fit
+clip7 56.89 set 14 0.8 independent uncertainty
+clip7 60.327 attack 28 0.4 shown
+clip7 60.861 dig 25 1.3 shown
+clip7 61.962 dig 322 60.2 uncertainty
+clip7 62.929 set 30 22.8 few points
+clip7 64.298 attack 17 0.3 origin or speed limits
+clip7 66.466 set 23 0.2 shown
+clip7 67.434 dig 33 1.4 shown
+clip7 68.936 set 21 0.7 shown
+clip7 69.136 attack 55 14.4 few points
+clip7 70.204 block 25 0.3 shown
+clip7 70.671 dig 31 2.8 shown
+clip7 86.219 serve 52 5.8 shown
+clip7 87.788 receive 35 0.3 origin or speed limits
+clip7 88.121 set 31 3.0 independent uncertainty
+clip7 94.127 serve 29 2.2 shown
+clip7 94.494 receive - - no fit
+clip7 95.562 set 16 0.7 shown
+clip7 96.029 set 31 3.3 independent uncertainty
+clip7 96.897 attack 12 0.8 shown
+clip7 106.173 serve 5 0.4 few points
+clip7 106.306 receive - - no fit
+clip7 108.675 serve 36 30.0 few points
+clip7 112.579 serve 12 0.6 shown
+clip7 113.847 serve 51 0.5 shown
+clip7 116.55 receive 10 2.9 uncertainty
+clip7 117.15 set 22 3.1 few points
+clip7 118.852 set 19 0.3 shown
+clip7 120.721 set 22 0.6 shown
+clip7 121.121 attack - - no fit
+clip7 122.589 dig 6 3.0 uncertainty
+clip7 126.526 attack 31 0.6 shown
+clip7 127.894 dig 29 0.2 shown
+clip7 128.228 set - - no fit
+clip7 128.762 attack 13 3.1 uncertainty
+clip7 129.229 dig 45 6.5 independent uncertainty
+clip7 135.435 serve 18 3.0 origin or speed limits
+clip7 135.836 receive 17 3.8 uncertainty
+clip7 139.74 serve 1103 1924.8 uncertainty
+clip7 141.441 serve 14 0.3 shown
+clip7 142.743 serve 53 1.3 residual
+clip7 145.779 receive 33 0.1 shown
+clip7 146.213 set 39 3.6 shown
+clip7 147.247 attack 22 0.8 shown
+clip7 147.614 dig 58 13.1 few points
+clip7 148.782 set 20 0.9 shown
+clip7 149.783 set 28 0.9 independent uncertainty
+clip7 154.988 serve 11 6.4 few points
+clip7 158.925 serve 26 29.6 few points
+clip7 160.627 serve 24 4.8 uncertainty
+clip7 162.029 serve 44 1.8 shown
+clip7 163.397 receive 28 0.4 shown
+clip7 164.731 set 8 3.7 uncertainty
+clip7 166.233 attack 67 32.5 few points
+clip7 166.5 dig 216 287.4 few points
+clip7 168.935 set 16 9.1 uncertainty
+clip7 173.74 serve 18 14.4 uncertainty
+clip7 178.211 serve 14 0.1 shown
+clip7 179.413 serve 53 0.5 shown
+clip10 0.767 serve 10 0.4 shown
+clip10 2.067 set 33 0.1 shown
+clip10 2.767 attack 21 1.5 shown
+clip10 4.0 set 21 0.0 shown
+clip10 4.167 attack 105 28.5 few points
+clip10 5.433 block 24 0.3 shown
+clip10 5.667 dig 61 2.9 few points
+clip10 7.133 set 33 2.4 shown
+clip10 7.7 attack 30 5.7 uncertainty
+clip10 7.9 serve 115 54.6 few points
+clip10 8.733 receive 23 3.0 independent uncertainty
+clip10 9.2 set 55 21.5 few points
+clip10 9.867 attack 72 4.8 origin or speed limits
+clip10 11.233 serve 30 5.7 uncertainty
+clip10 11.733 receive 111 33.9 few points
+clip10 12.033 serve 32 18.8 uncertainty
+clip10 12.367 set 31 34.4 few points
+clip10 12.833 attack 20 6.4 few points
+clip10 13.1 dig 34 6.8 few points
+clip10 13.433 dig 30 1.2 shown
+clip10 14.533 serve 14 1.6 independent uncertainty
+clip10 22.8 serve 62 9.5 few points
+clip10 23.067 attack 60 9.2 uncertainty
+clip10 23.3 dig 33 12.4 few points
+clip10 24.867 set 28 0.1 shown
+clip10 25.967 free 23 0.5 residual
+clip10 27.4 set 29 0.2 shown
+clip10 27.6 attack 64 10.8 few points
+clip10 29.033 dig 37 6.8 uncertainty
+clip10 29.733 set 20 1.8 shown
+clip10 36.433 serve 28 1.9 few points
+clip10 36.667 receive 24 5.1 few points
+clip10 46.9 serve 54 1.6 shown
+clip10 47.433 receive 93 17.1 uncertainty
+clip10 48.0 set 42 33.3 few points
+clip10 48.367 attack 69 19.4 few points
+clip10 49.5 dig 32 1.5 origin or speed limits
+clip10 50.4 dig 17 0.7 independent uncertainty
+clip10 50.833 dig 19 10.1 uncertainty
+clip10 51.0 set 229 129.3 few points
+clip10 51.833 attack 41 9.7 residual
+clip10 52.1 dig 33 14.3 uncertainty
+clip10 57.0 serve 204 47.5 uncertainty
+clip10 57.567 dig 98 36.8 uncertainty
+clip10 58.3 set 188 43.3 few points
+clip10 61.4 serve 31 0.1 shown
+clip10 61.867 attack 72 16.7 residual
+clip10 62.1 dig 86 12.6 few points
+clip10 63.7 serve 29 8.8 residual
+clip10 63.867 set 33 2.6 few points
+clip10 65.2 serve 31 11.2 few points
+clip10 65.4 attack 222 97.1 few points
+clip10 65.9 serve 9 6.8 uncertainty
+clip10 67.333 set 29 0.1 shown
+clip10 67.6 attack 30 0.7 independent uncertainty
+clip10 68.733 set 21 0.4 shown
+clip10 70.167 dig 38 2.7 shown
+clip10 70.5 set - - no fit
+clip10 70.933 serve 17 4.6 uncertainty
+clip10 71.467 attack 36 28.3 uncertainty
+clip10 72.6 serve 36 33.9 uncertainty
+clip10 73.2 receive 18 6.9 uncertainty
+clip10 73.667 dig 35 10.1 uncertainty
+clip10 74.133 dig 7 3.5 uncertainty
+clip10 74.533 dig 27 8.3 uncertainty
+clip10 74.9 set 22 7.6 uncertainty
+clip10 75.233 attack 9 7.3 uncertainty
+clip10 75.533 dig 15 8.1 uncertainty
+clip10 75.833 set 5 6.6 uncertainty
+clip10 76.067 attack 29 8.6 uncertainty
+clip10 76.3 dig 18 7.0 uncertainty
+clip10 76.533 dig 7 6.1 uncertainty
+clip10 76.667 set - - no fit
+clip10 83.967 serve 8 12.3 few points
+clip10 84.4 attack - - no fit
+clip10 85.5 serve 12 0.8 shown
+clip10 85.667 receive 13 38.4 few points
+clip10 86.067 set 14 14.8 residual
+clip10 86.333 attack 43 10.2 uncertainty
+clip10 86.7 dig - - no fit
+clip10 86.967 dig 31 10.7 uncertainty
+clip10 87.133 set 50 19.1 few points
+clip10 87.4 attack 13 7.1 uncertainty
+clip10 87.733 dig - - no fit
+clip10 97.567 serve 54 1.0 shown
+clip10 99.067 set 29 0.1 shown
+clip10 99.7 attack 19 0.5 shown
+clip10 100.3 dig 33 0.8 shown
+clip10 101.5 set 25 1.1 shown
+clip10 101.8 dig - - no fit
+clip10 102.133 set 16 7.0 uncertainty
+clip10 102.833 attack 50 6.6 independent uncertainty
+clip10 103.267 dig 24 4.4 few points
+clip10 103.5 dig 29 1.7 independent uncertainty
+clip10 103.8 set 28 2.2 few points
+clip10 120.333 serve 50 0.8 shown
+clip10 121.833 receive 29 0.1 shown
+clip10 123.433 set 31 0.1 shown
+clip10 124.967 serve 19 0.2 shown
+clip10 126.0 attack 20 1.3 residual
+clip10 126.633 dig 15 4.6 uncertainty
+clip10 127.167 set 22 6.5 uncertainty
+clip10 128.467 serve 20 0.9 shown
+clip10 129.2 receive 19 2.0 shown
+clip10 130.0 dig 42 24.0 uncertainty
+clip10 134.967 serve 23 1.3 shown
+clip10 135.867 serve 22 16.2 few points
+clip10 136.733 dig 31 9.0 uncertainty
+clip10 145.4 serve 30 4.2 independent uncertainty
+clip10 146.467 serve 68 2.0 speed disagreement
+clip10 146.733 receive 21 1.1 shown
+clip10 147.733 set 15 0.8 shown
+clip10 148.2 attack 20 1.7 shown
+clip10 148.667 dig 33 2.1 residual
+clip10 149.9 dig 26 0.3 shown
+clip10 151.467 set 36 0.1 shown
+clip10 151.733 attack 60 7.4 independent uncertainty
+clip10 151.967 dig 78 5.8 few points
+clip10 152.133 set - - no fit
+clip10 152.367 attack 27 2.2 few points
+clip10 152.667 dig 26 3.9 shown
+clip10 156.467 serve 11 0.2 shown
+clip10 157.3 set 75 14.5 residual
+clip10 159.967 serve 26 1.1 shown
+clip10 160.833 receive 26 4.2 uncertainty
+clip10 160.967 set - - no fit
+clip10 163.367 serve 44 16.1 uncertainty
+clip10 170.433 serve 21 5.9 uncertainty
+clip10 171.467 serve 61 1.2 shown
+clip10 171.667 receive 38 3.2 few points
+clip10 173.233 set 27 7.1 uncertainty
+clip10 173.5 attack 30 2.3 independent uncertainty
+clip10 174.533 dig 17 3.5 few points
+clip10 174.7 set 139 80.3 few points
+clip10 175.233 attack 14 1.4 shown
+clip10 176.833 set 31 0.0 shown
+clip10 177.067 attack 34 4.3 independent uncertainty
+clip10 178.8 attack 58 3.9 speed disagreement
+clip10 178.967 dig 129 54.8 few points
+clip11 1.7 serve 29 0.1 shown
+clip11 3.4 receive - - no fit
+clip11 3.567 set 348 227.8 few points
+clip11 11.1 serve - - no fit
+clip11 11.267 receive 40 53.2 few points
+clip11 11.467 set 22 8.8 few points
+clip11 11.767 attack 27 18.5 residual
+clip11 12.967 dig 1080 2111.0 residual
+clip11 19.833 serve 37 2.7 shown
+clip11 20.5 attack 37 1.1 shown
+clip11 20.967 dig 71 20.3 few points
+clip11 22.267 set 20 0.1 shown
+clip11 23.5 set 26 0.2 shown
+clip11 24.133 attack 45 1.9 speed disagreement
+clip11 25.6 set 20 0.3 shown
+clip11 26.833 set 29 0.2 shown
+clip11 28.1 attack 2 2.0 uncertainty
+clip11 28.267 dig 34 13.8 few points
+clip11 28.933 set 12 1.8 independent uncertainty
+clip11 29.4 attack 36 1.2 speed disagreement
+clip11 30.767 dig 19 1.5 origin or speed limits
+clip11 31.733 set 21 0.4 shown
+clip11 31.9 attack 60 20.0 few points
+clip11 33.1 block 22 0.3 shown
+clip11 34.333 set 29 0.1 shown
+clip11 34.5 attack 121 32.4 few points
+clip11 35.167 block 16 0.4 shown
+clip11 36.167 dig 175 37.0 few points
+clip11 37.767 dig 13 0.5 shown
+clip11 37.9 set - - no fit
+clip11 40.1 serve 25 21.3 few points
+clip11 40.867 attack 28 1.8 shown
+clip11 40.967 dig - - no fit
+clip11 45.9 serve 40 43.3 few points
+clip11 46.933 dig 20 2.1 origin or speed limits
+clip11 47.133 set 47 52.7 few points
+clip11 47.533 attack 11 40.1 residual
+clip11 47.967 dig 35 41.6 few points
+clip11 48.367 set 71 110.7 few points
+clip11 50.867 attack 333 289.2 residual
+clip11 52.333 serve 17 4.9 uncertainty
+clip11 52.667 receive 8 20.6 few points
+clip11 53.6 serve 91 112.9 few points
+clip11 53.967 set 135 53.2 few points
+clip11 54.3 attack 105 45.6 few points
+clip11 56.933 serve 119 30.7 uncertainty
+clip11 57.233 receive 85 37.0 uncertainty
+clip11 57.4 set 302 137.6 few points
+clip11 58.233 attack 156 31.9 uncertainty
+clip11 59.067 dig 601 218.9 few points
+clip11 63.033 serve 215 89.1 uncertainty
+clip11 65.767 serve 41 21.6 uncertainty
+clip11 68.167 serve 22 24.3 uncertainty
+clip11 69.1 serve 62 1.8 shown
+clip11 69.5 receive 31 4.7 few points
+clip11 70.867 set 18 2.6 shown
+clip11 71.2 set 29 1.0 shown
+clip11 72.167 set 19 0.4 shown
+clip11 72.367 attack 103 12.1 few points
+clip11 72.6 block 79 9.5 independent uncertainty
+clip11 72.933 dig 132 29.3 few points
+clip11 73.967 attack 23 0.5 shown
+clip11 75.433 set 27 0.0 shown
+clip11 75.733 attack 29 1.9 residual
+clip11 77.0 dig 22 4.2 uncertainty
+clip11 77.167 set 99 58.9 few points
+clip11 78.167 attack 23 0.1 shown
+clip11 78.567 attack 61 2.1 independent uncertainty
+clip11 78.833 dig 145 48.0 few points
+clip11 79.6 dig 141 43.2 uncertainty
+clip11 80.167 serve 230 68.3 uncertainty
+clip11 81.267 serve - - no fit
+clip11 81.467 receive 26 7.3 few points
+clip11 82.033 dig 10 0.2 shown
+clip11 82.533 dig 16 1.8 shown
+clip11 82.7 set - - no fit
+clip11 83.333 attack 14 1.3 residual
+clip11 83.633 dig 20 10.6 few points
+clip11 84.433 set 19 4.5 uncertainty
+clip11 87.433 serve 32 1.5 shown
+clip11 91.733 serve 43 84.1 few points
+clip11 92.567 attack 29 17.7 few points
+clip11 93.833 dig 144 264.4 few points
+clip11 97.167 serve 15 0.6 origin or speed limits
+clip11 97.967 serve 55 4.3 residual
+clip11 98.267 receive 15 36.8 few points
+clip11 98.567 set - - no fit
+clip11 99.133 attack 303 142.2 residual
+clip11 100.1 serve 29 18.5 uncertainty
+clip11 100.667 receive 13 0.6 residual
+clip11 100.933 set 17 36.4 residual
+clip11 101.233 attack 48 7.9 uncertainty
+clip11 101.567 dig 14 5.1 uncertainty
+clip11 101.8 set 20 8.6 uncertainty
+clip11 102.367 attack 81 19.2 residual
+clip11 102.6 dig 12 11.6 uncertainty
+clip11 102.867 set 52 23.0 residual
+clip11 103.133 attack 22 34.1 residual
+clip11 103.4 dig 124 31.7 residual
+clip11 104.0 set 18 3.7 uncertainty
+clip11 104.233 attack 138 10.4 few points
+clip11 113.433 serve 66 10.9 few points
+clip11 113.633 receive 69 14.6 few points
+clip11 113.8 set 137 67.3 few points
+clip11 115.267 attack 29 0.2 shown
+clip11 116.4 dig 19 0.1 shown
+clip11 116.633 set 61 25.1 uncertainty
+clip11 117.833 serve 146 100.7 few points
+clip11 118.967 serve 8 1.1 shown
+clip11 120.0 receive 21 0.3 independent uncertainty
+clip11 132.467 serve 84 4.7 independent uncertainty
+clip11 134.467 receive 35 0.1 residual
+clip11 135.7 dig 28 0.4 shown
+clip11 135.867 set 64 33.9 few points
+clip11 137.467 set 26 0.0 shown
+clip11 143.833 serve 34 32.5 residual
+clip11 145.9 serve 15 11.8 uncertainty
+clip11 154.667 serve 41 40.3 uncertainty
+clip11 159.033 serve 307 428.3 few points
+clip12 9.433 serve 55 63.8 few points
+clip12 15.6 serve 368 166.8 few points
+clip12 18.8 serve 68 4.0 speed disagreement
+clip12 20.633 serve 39 0.0 shown
+clip12 21.1 receive 56 5.4 independent uncertainty
+clip12 21.367 set 13 41.1 few points
+clip12 21.967 attack 5 2.8 uncertainty
+clip12 22.5 dig 40 1.0 shown
+clip12 23.233 set 31 0.6 shown
+clip12 23.433 attack 71 11.9 few points
+clip12 24.9 block 28 0.1 shown
+clip12 25.1 dig 50 19.3 few points
+clip12 25.433 set 15 7.3 uncertainty
+clip12 26.867 attack 29 0.6 shown
+clip12 28.067 dig 18 41.1 uncertainty
+clip12 28.3 set - - no fit
+clip12 30.8 serve 111 34.0 uncertainty
+clip12 31.2 attack 12 6.6 uncertainty
+clip12 31.567 dig 46 19.4 few points
+clip12 32.067 dig 21 5.9 few points
+clip12 33.067 set 139 42.8 residual
+clip12 34.433 serve 64 14.1 residual
+clip12 42.233 serve 85 4.6 residual
+clip12 43.4 set 29 0.9 shown
+clip12 45.0 attack 29 0.1 shown
+clip12 46.567 free 36 0.2 shown
+clip12 46.867 dig 29 1.9 few points
+clip12 48.167 set 21 0.5 shown
+clip12 49.4 attack 28 0.2 shown
+clip12 50.133 dig 31 1.3 shown
+clip12 51.9 set 35 0.0 shown
+clip12 52.367 attack 37 2.9 shown
+clip12 53.433 set 14 0.2 shown
+clip12 54.633 dig 20 3.9 uncertainty
+clip12 55.233 set 12 8.5 uncertainty
+clip12 56.1 serve 22 1.1 shown
+clip12 56.867 receive 16 0.5 origin or speed limits
+clip12 58.233 serve 63 19.9 residual
+clip12 69.233 serve 37 1.2 shown
+clip12 71.0 serve 37 0.1 shown
+clip12 72.0 set 22 0.1 shown
+clip12 72.233 attack 8 21.3 few points
+clip12 74.4 dig 14 3.1 uncertainty
+clip12 74.567 set 26 34.7 few points
+clip12 74.9 serve 18 28.0 uncertainty
+clip12 75.2 attack 56 22.7 residual
+clip12 75.967 dig 20 3.2 independent uncertainty
+clip12 76.733 set 14 0.7 shown
+clip12 77.367 attack 14 1.5 origin or speed limits
+clip12 77.8 dig 17 3.9 uncertainty
+clip12 78.3 dig 18 0.2 independent uncertainty
+clip12 78.767 set 26 1.1 shown
+clip12 87.367 serve 149 30.5 residual
+clip12 89.7 serve 21 30.1 residual
+clip12 90.133 receive 15 8.9 uncertainty
+clip12 90.633 set 8 0.3 independent uncertainty
+clip12 91.033 attack 19 6.0 uncertainty
+clip12 91.367 dig 20 6.9 uncertainty
+clip12 91.667 dig 10 6.7 uncertainty
+clip12 91.9 dig 14 9.7 uncertainty
+clip12 92.133 dig 34 12.4 uncertainty
+clip12 92.533 set 75 7.8 residual
+clip12 93.033 attack 22 0.9 shown
+clip12 93.333 dig 21 8.0 few points
+clip12 93.533 set 19 2.2 few points
+clip12 93.733 attack 62 18.3 few points
+clip12 94.433 dig 11 0.1 shown
+clip12 95.133 set 43 10.6 residual
+clip12 103.867 serve 57 3.0 shown
+clip12 104.1 receive - - no fit
+clip12 105.767 set 28 0.0 shown
+clip12 105.967 attack 43 11.4 few points
+clip12 106.167 block 31 9.0 few points
+clip12 107.367 set 21 0.3 shown
+clip12 107.833 attack 60 2.7 independent uncertainty
+clip12 108.9 dig 23 1.4 shown
+clip12 109.933 set 10 0.7 shown
+clip12 110.167 attack 14 4.7 uncertainty
+clip12 110.5 dig 17 3.7 uncertainty
+clip12 110.8 set 27 10.5 residual
+clip12 111.033 attack 7 6.8 uncertainty
+clip12 111.833 serve 18 3.5 uncertainty
+clip12 112.3 receive - - no fit
+clip12 112.867 set 26 11.3 uncertainty
+clip12 113.233 attack 19 16.1 uncertainty
+clip12 120.833 serve 28 15.8 uncertainty
+clip12 121.9 serve 67 0.6 shown
+clip12 125.5 receive 38 0.2 shown
+clip12 126.467 dig 22 0.4 shown
+clip12 127.2 set 16 2.2 independent uncertainty
+clip12 127.833 serve 9 1.2 shown
+clip12 128.067 attack 36 20.5 uncertainty
+clip12 128.8 dig 81 10.3 residual
+clip12 129.367 dig 12 7.3 residual
+clip12 129.533 set 181 77.1 few points
+clip12 130.5 attack 17 0.3 shown
+clip12 130.767 dig 74 22.4 residual
+clip12 130.933 set 17 19.2 few points
+clip12 131.1 attack 10 17.6 few points
+clip12 131.267 dig 29 11.6 few points
+clip12 131.433 set 97 62.5 few points
+clip12 132.367 attack 20 0.1 shown
+clip12 140.0 serve 39 1.1 shown
+clip12 140.733 receive 12 1.8 shown
+clip12 144.267 set 33 0.3 shown
+clip12 144.667 set 25 16.0 few points
+clip12 144.967 attack 35 22.2 uncertainty
+clip12 146.8 serve 122 38.3 uncertainty
+clip12 147.2 receive 226 101.6 few points
+clip12 147.9 dig 70 18.3 uncertainty
+clip12 152.633 serve 15 5.9 uncertainty
+clip12 153.767 serve 58 0.8 shown
+clip12 155.667 receive 35 0.1 shown
+clip12 156.133 set 31 1.4 shown
+clip12 157.1 attack 20 2.4 shown
+clip12 157.7 dig 4 1.1 independent uncertainty
+clip12 158.0 set 71 155.7 few points
+clip12 158.867 attack 15 0.4 shown
+clip12 159.0 dig - - no fit
+clip12 160.1 serve 15 4.1 uncertainty
+clip12 160.967 receive - - no fit
+clip12 166.5 serve 14 0.9 independent uncertainty
+clip12 168.3 serve 94 52.6 few points
+clip12 168.6 dig 108 23.0 uncertainty
+clip12 169.367 set 649 450.2 few points
+clip12 172.7 serve 39 0.5 shown
+clip12 173.533 receive 30 0.4 shown
+clip12 174.467 set 24 0.3 shown
+clip12 175.067 attack 27 2.2 independent uncertainty
+clip12 175.4 dig - - no fit
+clip12 175.7 dig 38 36.6 few points
+clip12 176.367 set 13 0.3 shown
+clip12 176.767 attack 22 8.5 residual
+clip12 177.1 dig 46 3.9 speed disagreement
+clip12 178.5 set 48 0.6 shown
+clip14 2.7 serve 40 0.3 origin or speed limits
+clip14 3.367 receive 99 2.3 origin or speed limits
+clip14 4.4 set 37 1.1 shown
+clip14 24.833 serve 82 0.9 shown
+clip14 42.333 serve 97 14.2 uncertainty
+clip14 42.833 receive 29 1.0 residual
+clip14 50.0 serve 58 6.1 independent uncertainty
+clip14 50.2 set 27 3.9 few points
+clip14 58.9 serve 37 0.8 shown
+clip14 60.7 attack 38 0.1 shown
+clip14 61.433 serve 18 1.1 shown
+clip14 61.8 attack 59 3.9 independent uncertainty
+clip14 63.5 dig 42 0.2 shown
+clip14 64.233 set 38 0.4 shown
+clip14 65.333 attack 17 0.2 origin or speed limits
+clip14 66.133 dig 18 0.5 shown
+clip14 66.3 dig 31 23.4 few points
+clip14 66.733 set 11 9.0 uncertainty
+clip14 67.8 attack 20 0.3 shown
+clip14 68.167 dig 55 6.8 few points
+clip14 70.233 set 36 0.2 shown
+clip14 82.567 serve 124 79.3 residual
+clip14 82.733 attack 64 61.5 few points
+clip14 83.733 dig 366 85.0 residual
+clip14 84.0 serve 20 47.4 few points
+clip14 84.833 set 28 14.9 residual
+clip14 85.0 attack 287 64.5 few points
+clip14 85.9 set 33 1.7 shown
+clip14 98.8 serve 66 0.8 shown
+clip14 100.7 receive 42 0.1 shown
+clip14 102.3 attack 35 0.1 shown
+clip14 102.467 dig 98 39.5 few points
+clip14 103.367 set 38 0.4 shown
+clip14 103.867 attack 27 12.1 residual
+clip14 104.033 dig - - no fit
+clip14 104.667 dig 23 9.3 uncertainty
+clip14 109.033 serve 15 24.1 residual
+clip14 109.4 dig 18 16.8 uncertainty
+clip14 109.567 set 56 46.9 few points
+clip14 110.133 attack 24 5.3 uncertainty
+clip14 110.767 dig 47 3.6 independent uncertainty
+clip14 111.7 set 19 1.7 residual
+clip14 113.1 attack 77 6.7 origin or speed limits
+clip14 113.433 dig 71 48.5 few points
+clip14 113.867 set 21 25.8 few points
+clip14 114.9 attack 17 18.4 uncertainty
+clip14 119.0 serve 23 29.2 few points
+clip14 119.233 receive 310 135.6 few points
+clip14 123.667 serve 28 14.6 uncertainty
+clip14 124.867 serve 98 1.7 origin or speed limits
+clip14 126.567 receive 35 0.2 shown
+clip14 127.867 set 28 0.1 shown
+clip14 129.0 attack 40 0.6 shown
+clip14 130.833 dig 36 0.1 shown
+clip14 132.3 set 31 0.1 shown
+clip14 133.233 attack 47 0.9 shown
+clip14 133.567 dig 32 1.5 residual
+clip14 134.967 set 19 1.7 shown
+clip14 136.4 attack 27 0.1 shown
+clip14 138.2 dig 36 0.2 shown
+clip14 139.933 set 33 0.2 shown
+clip14 140.133 attack - - no fit
+clip14 141.733 dig 28 0.2 shown
+clip14 142.7 attack 30 1.4 shown
+clip14 144.433 set 33 0.0 shown
+clip14 144.8 attack 35 1.9 residual
+clip14 145.433 dig 183 49.8 few points
+clip14 146.1 set 26 10.3 few points
+clip14 146.367 attack 86 47.1 residual
+clip14 147.067 block 13 2.5 shown
+clip14 149.0 free 42 0.4 shown
+clip14 157.0 serve 13 29.9 uncertainty
+clip14 157.833 receive 16 13.6 few points
+clip14 158.233 dig 105 152.8 residual
+clip14 159.067 dig 41 13.2 uncertainty
+clip14 160.667 serve 72 2.2 residual
+clip14 161.867 receive 26 0.5 shown
+clip14 162.367 set 37 1.1 residual
+clip14 163.767 attack 22 2.0 origin or speed limits
+clip14 164.033 dig 44 27.5 few points
+clip14 164.233 set 64 62.0 few points
+clip14 164.533 attack 41 19.9 uncertainty
+clip14 164.833 block 26 22.9 uncertainty
+clip14 165.4 serve 75 7.9 independent uncertainty
+clip14 165.667 receive 475 44.6 few points
+clip14 166.233 set - - no fit
+clip14 166.7 attack 180 88.2 few points
+clip14 167.567 serve 179 67.6 uncertainty
+clip14 168.6 receive 211 37.7 residual
+clip14 170.967 serve 93 45.0 uncertainty
+clip14 171.4 receive 23 15.9 uncertainty
+clip14 171.6 set 164 61.6 few points
+clip14 172.467 attack 68 33.1 uncertainty
+clip14 176.433 serve 29 8.7 uncertainty
+clip14 177.633 serve 58 1.4 origin or speed limits
+clip14 179.4 receive 35 0.0 shown
+clip15 0.767 serve 54 22.2 uncertainty
+clip15 1.933 receive 81 96.6 residual
+clip15 6.7 serve 9 18.0 uncertainty
+clip15 7.767 set 85 17.3 residual
+clip15 8.2 attack 86 69.7 few points
+clip15 8.8 dig - - no fit
+clip15 9.267 set 42 42.9 few points
+clip15 10.033 serve 49 22.2 few points
+clip15 10.4 attack 42 12.8 uncertainty
+clip15 10.667 dig 262 121.0 residual
+clip15 11.5 set 20 19.0 uncertainty
+clip15 13.667 serve 30 7.8 uncertainty
+clip15 14.667 serve 39 1.2 shown
+clip15 15.9 receive 23 0.3 shown
+clip15 17.133 set 32 0.2 shown
+clip15 17.333 attack 38 28.6 few points
+clip15 18.567 dig 155 49.0 residual
+clip15 20.267 set 11 4.4 uncertainty
+clip15 20.433 attack 85 20.1 few points
+clip15 20.9 serve 10 5.1 uncertainty
+clip15 21.233 receive 30 8.8 few points
+clip15 21.6 set 40 9.9 residual
+clip15 21.9 attack 12 12.5 uncertainty
+clip15 22.3 dig 56 53.3 few points
+clip15 22.567 set 20 11.1 uncertainty
+clip15 22.767 attack 17 3.2 few points
+clip15 23.433 dig 19 0.3 residual
+clip15 23.667 set 26 5.2 uncertainty
+clip15 23.833 attack 13 8.6 few points
+clip15 24.067 dig 10 1.0 shown
+clip15 24.267 set 13 4.7 few points
+clip15 24.433 attack 11 2.3 few points
+clip15 24.667 dig 55 38.2 few points
+clip15 30.567 serve 50 1.1 shown
+clip15 33.667 serve 12 0.4 independent uncertainty
+clip15 34.5 receive 83 13.6 few points
+clip15 38.1 serve 11 10.0 uncertainty
+clip15 38.767 set 34 56.8 few points
+clip15 41.467 serve 14 0.4 independent uncertainty
+clip15 42.533 serve 51 0.5 shown
+clip15 42.9 receive 26 3.4 residual
+clip15 44.067 set 15 1.8 independent uncertainty
+clip15 44.7 attack 16 0.9 shown
+clip15 44.867 dig 104 32.1 few points
+clip15 45.667 set 21 0.3 shown
+clip15 45.833 attack 11 57.7 few points
+clip15 46.167 block 60 41.0 residual
+clip15 46.4 dig 76 35.5 few points
+clip15 46.8 serve 30 18.9 uncertainty
+clip15 48.333 serve 73 14.8 uncertainty
+clip15 49.5 set 26 0.1 shown
+clip15 49.6 attack - - no fit
+clip15 56.733 serve 30 1.0 shown
+clip15 57.067 receive 28 6.4 uncertainty
+clip15 58.3 set 17 0.3 shown
+clip15 59.1 serve 143 108.4 residual
+clip15 60.6 receive 27 29.4 uncertainty
+clip15 61.7 set 10 0.1 shown
+clip15 61.867 attack 28 24.8 few points
+clip15 62.2 serve 3 10.3 uncertainty
+clip15 62.633 receive 7 1.3 independent uncertainty
+clip15 62.967 dig 22 6.2 uncertainty
+clip15 63.3 dig 8 4.6 uncertainty
+clip15 63.567 dig 19 7.6 uncertainty
+clip15 63.8 dig 7 8.0 uncertainty
+clip15 64.833 set 108 19.8 residual
+clip15 69.733 serve - - no fit
+clip15 70.133 attack 42 3.2 independent uncertainty
+clip15 71.533 set 29 0.4 shown
+clip15 73.067 serve 33 0.1 shown
+clip15 73.333 receive 38 18.9 residual
+clip15 74.133 set 19 3.5 uncertainty
+clip15 75.6 attack - - no fit
+clip15 76.867 block 31 0.2 shown
+clip15 78.2 dig 27 0.5 residual
+clip15 80.133 set - - no fit
+clip15 80.4 set 29 2.5 independent uncertainty
+clip15 81.667 attack 29 12.0 few points
+clip15 81.833 block 35 23.5 few points
+clip15 82.2 dig 25 1.2 independent uncertainty
+clip15 82.367 set 42 1.9 few points
+clip15 85.733 serve 24 5.2 few points
+clip15 86.733 attack 31 1.2 shown
+clip15 88.1 set 29 0.3 shown
+clip15 88.5 attack 7 3.6 uncertainty
+clip15 90.0 free 26 0.1 shown
+clip15 90.2 dig 66 18.9 few points
+clip15 90.367 set 76 59.5 few points
+clip15 90.767 attack 12 5.9 uncertainty
+clip15 90.933 dig - - no fit
+clip15 91.867 serve 21 7.0 uncertainty
+clip15 92.333 set 7 0.6 independent uncertainty
+clip15 92.7 attack 15 8.7 uncertainty
+clip15 93.1 dig - - no fit
+clip15 93.333 set 71 23.8 uncertainty
+clip15 93.6 dig 16 8.8 uncertainty
+clip15 94.433 set 89 27.0 residual
+clip15 95.133 attack 53 445.9 few points
+clip15 100.8 serve - - no fit
+clip15 103.367 serve 46 25.9 uncertainty
+clip15 104.233 receive 26 2.2 shown
+clip15 104.9 set 115 30.6 uncertainty
+clip15 106.367 attack 67 7.3 origin or speed limits
+clip15 109.967 serve 20 0.6 shown
+clip15 110.367 receive 87 5.2 speed disagreement
+clip15 110.833 set 78 5.7 few points
+clip15 121.833 serve 39 0.8 shown
+clip15 122.533 receive 23 2.7 independent uncertainty
+clip15 122.867 set 17 5.3 uncertainty
+clip15 123.167 attack - - no fit
+clip15 123.7 dig 110 37.4 uncertainty
+clip15 124.133 serve 24 12.8 uncertainty
+clip15 124.633 set 14 5.0 uncertainty
+clip15 125.067 attack 22 9.3 uncertainty
+clip15 125.433 dig 11 9.8 uncertainty
+clip15 125.767 dig 35 20.0 uncertainty
+clip15 126.833 set 134 37.6 residual
+clip15 134.433 serve 217 49.2 uncertainty
+clip15 135.067 attack 53 9.0 uncertainty
+clip15 136.133 serve 58 1.2 shown
+clip15 136.367 receive 39 23.2 few points
+clip15 136.967 set 29 4.5 independent uncertainty
+clip15 137.133 attack 72 10.3 few points
+clip15 138.433 set 28 0.2 shown
+clip15 138.7 attack - - no fit
+clip15 138.933 block 254 115.0 few points
+clip15 139.133 dig 158 203.8 few points
+clip15 140.067 set 36 3.7 origin or speed limits
+clip15 140.533 attack - - no fit
+clip15 141.3 dig 15 0.9 shown
+clip15 142.833 attack 34 0.2 shown
+clip15 144.0 dig 16 12.0 uncertainty
+clip15 144.2 set - - no fit
+clip15 144.367 attack 51 40.6 few points
+clip15 144.8 block 15 2.9 uncertainty
+clip15 144.933 dig - - no fit
+clip15 145.867 serve 21 0.6 shown
+clip15 146.133 set 24 16.0 residual
+clip15 146.367 attack 5 8.2 uncertainty
+clip15 146.7 dig 55 7.4 independent uncertainty
+clip15 156.167 serve 31 0.6 shown
+clip15 157.1 receive 27 1.0 shown
+clip15 157.267 set 33 3.0 few points
+clip15 158.567 set 26 0.1 shown
+clip15 158.933 attack 30 7.5 uncertainty
+clip15 159.267 dig - - no fit
+clip15 165.067 serve 36 7.7 uncertainty
+clip15 165.533 serve 54 16.7 few points
+clip15 165.9 set 35 4.2 independent uncertainty
+clip15 166.7 attack 21 0.9 origin or speed limits
+clip15 166.9 dig 19 15.9 few points
+clip15 167.1 set 12 9.7 few points
+clip15 167.5 attack 62 5.9 residual
+clip15 167.667 dig 90 20.1 few points
+clip15 168.833 serve 21 0.4 residual
+clip15 174.767 serve 69 1.3 shown
+clip15 176.4 receive 31 0.1 shown
+clip15 177.9 set 32 0.1 shown
+clip15 178.033 attack - - no fit
+clip16 1.635 serve 24 0.8 shown
+clip16 10.644 serve 59 0.8 shown
+clip16 12.179 receive 36 0.1 shown
+clip16 13.88 set 27 0.1 shown
+clip16 17.284 serve 12 10.8 uncertainty
+clip16 18.151 attack 27 19.4 few points
+clip16 20.921 serve 23 2.7 independent uncertainty
+clip16 21.655 serve 60 69.3 few points
+clip16 21.805 receive - - no fit
+clip16 22.99 set 20 0.2 shown
+clip16 24.508 serve 15 27.8 uncertainty
+clip16 32.082 serve 55 1.3 shown
+clip16 33.333 receive 10 1.5 shown
+clip16 34.668 attack 27 1.1 speed disagreement
+clip16 36.37 dig 35 0.1 shown
+clip16 37.871 set 33 0.1 shown
+clip16 38.505 attack 71 2.2 speed disagreement
+clip16 45.679 serve 16 1.1 shown
+clip16 46.213 receive 17 1.1 few points
+clip16 46.83 set - - no fit
+clip16 47.814 attack - - no fit
+clip16 57.424 serve 70 0.9 origin or speed limits
+clip16 58.842 receive 30 0.7 shown
+clip16 61.011 set 31 0.0 shown
+clip16 62.663 set 35 0.1 shown
+clip16 62.929 attack 87 7.4 few points
+clip16 67.401 serve 19 7.2 residual
+clip16 77.578 serve 18 17.0 uncertainty
+clip16 77.844 receive 18 7.6 uncertainty
+clip16 78.028 dig 49 18.0 uncertainty
+clip16 78.445 dig 15 2.3 independent uncertainty
+clip16 79.329 set 31 16.4 few points
+clip16 90.123 serve 57 1.3 shown
+clip16 91.825 serve 30 0.2 shown
+clip16 93.227 set 28 0.1 shown
+clip16 93.393 attack 30 10.9 few points
+clip16 94.428 set 20 0.2 shown
+clip16 94.561 attack 44 3.1 few points
+clip16 94.711 block 63 11.8 few points
+clip16 95.278 dig 41 20.9 few points
+clip16 96.563 set 110 29.3 uncertainty
+clip16 107.057 serve 101 20.6 uncertainty
+clip16 107.157 attack - - no fit
+clip16 108.442 serve 29 0.4 shown
+clip16 116.166 serve 55 1.4 shown
+clip16 117.668 serve 24 0.2 shown
+clip16 118.785 serve 24 0.0 shown
+clip16 119.136 receive 79 5.1 few points
+clip16 127.995 serve 36 21.1 uncertainty
+clip16 129.296 set 33 1.0 shown
+clip16 137.704 serve 32 1.0 shown
+clip16 137.854 receive 37 13.3 few points
+clip16 139.006 set 20 0.2 shown
+clip16 139.606 attack 24 1.5 speed disagreement
+clip16 140.424 dig 26 0.9 shown
+clip16 140.54 set - - no fit
+clip16 141.842 attack 23 0.3 shown
+clip16 142.326 set 32 1.2 independent uncertainty
+clip16 143.36 set 15 0.3 shown
+clip16 143.643 attack 80 3.5 speed disagreement
+clip16 143.727 block - - no fit
+clip16 151.451 serve 22 14.6 uncertainty
+clip16 152.202 receive 23 4.5 few points
+clip16 163.146 serve 55 0.6 shown
+clip16 164.448 receive 34 0.2 shown
+clip16 165.148 attack 17 0.2 shown
+clip16 166.433 dig 27 0.1 shown
+clip16 166.767 set - - no fit
+clip16 167.968 attack 23 0.1 shown
+clip16 168.518 dig 13 2.5 independent uncertainty
+clip16 168.902 set - - no fit
+clip16 170.003 dig 10 0.8 shown
+clip16 171.204 set 25 0.1 shown
+clip16 171.388 attack 100 88.7 few points
+clip16 172.489 block 21 0.2 shown
+clip16 173.59 dig 17 0.3 independent uncertainty
+clip16 174.875 set 17 2.1 shown
+clip16 176.159 set 14 0.4 shown
+clip16 177.127 attack 18 0.1 shown
+clip16 177.894 dig 15 0.1 shown
+clip16 178.111 set 15 4.6 few points
+clip16 178.295 attack 7 2.0 independent uncertainty
+clip16 178.578 dig 123 68.5 few points
+clip16 178.895 dig 12 0.7 shown
+clip16 179.096 set 21 14.0 residual
+clip16 179.446 attack 8 4.0 residual
+clip16 179.813 dig 1661 13086.8 residual
+clip16 179.913 set 78 113.8 few points
+clip18 5.067 serve 40 40.1 uncertainty
+clip18 8.1 serve 28 0.8 shown
+clip18 9.133 attack 50 1.2 shown
+clip18 9.4 dig 37 5.8 few points
+clip18 10.733 set 31 16.8 few points
+clip18 12.1 set 34 0.9 shown
+clip18 12.267 attack 100 57.6 few points
+clip18 12.6 block 913 2637.9 few points
+clip18 13.8 dig 21 35.6 few points
+clip18 16.633 serve 83 38.8 few points
+clip18 17.367 serve 14 23.4 few points
+clip18 17.7 set - - no fit
+clip18 18.133 dig 29 17.0 residual
+clip18 18.367 set 22 16.3 uncertainty
+clip18 18.933 attack 45 8.4 uncertainty
+clip18 25.6 serve 48 14.3 uncertainty
+clip18 26.033 receive 28 14.1 uncertainty
+clip18 26.3 set 31 18.6 uncertainty
+clip18 26.733 attack 33 11.7 uncertainty
+clip18 26.9 dig 163 75.7 few points
+clip18 27.333 dig 51 13.3 uncertainty
+clip18 27.5 dig 283 74.5 few points
+clip18 28.2 set 132 8.1 residual
+clip18 28.6 attack 16 3.1 uncertainty
+clip18 28.767 dig 382 258.3 few points
+clip18 29.233 set 65 15.0 uncertainty
+clip18 34.167 serve 39 2.2 shown
+clip18 35.733 serve 20 0.4 shown
+clip18 36.3 set 19 8.2 few points
+clip18 37.1 attack 14 1.9 shown
+clip18 37.7 attack 56 2.9 speed disagreement
+clip18 38.967 dig 36 0.4 shown
+clip18 39.133 set - - no fit
+clip18 40.533 dig 19 2.2 few points
+clip18 44.733 serve 14 3.8 few points
+clip18 44.9 receive 31 12.3 few points
+clip18 45.133 set 13 3.0 few points
+clip18 45.3 attack 12 2.4 few points
+clip18 45.433 dig - - no fit
+clip18 51.567 serve 15 55.2 uncertainty
+clip18 52.433 serve 42 3.4 shown
+clip18 54.167 serve 36 0.1 shown
+clip18 57.967 receive 36 0.5 shown
+clip18 59.633 set 32 0.1 shown
+clip18 59.833 attack - - no fit
+clip18 60.867 block 18 0.2 shown
+clip18 61.5 attack 73 2.5 speed disagreement
+clip18 65.3 serve 52 14.7 few points
+clip18 68.6 serve 25 0.3 shown
+clip18 71.2 serve 17 9.0 few points
+clip18 72.0 receive - - no fit
+clip18 77.433 serve 15 7.1 few points
+clip18 78.167 receive 26 8.1 residual
+clip18 78.5 set 183 72.0 uncertainty
+clip18 79.1 attack - - no fit
+clip18 81.267 serve 40 2.7 shown
+clip18 82.6 receive 100 13.1 uncertainty
+clip18 82.767 set 34 352.2 few points
+clip18 82.933 attack - - no fit
+clip18 92.833 serve 43 19.4 uncertainty
+clip18 93.233 receive 48 9.1 few points
+clip18 95.167 serve 36 0.2 residual
+clip18 96.067 receive 65 91.3 residual
+clip18 99.3 serve 25 3.1 origin or speed limits
+clip18 99.867 receive 95 24.0 residual
+clip18 100.433 set 13 2.3 shown
+clip18 101.267 attack 26 48.5 few points
+clip18 112.367 serve 38 11.1 few points
+clip18 112.833 receive 95 39.9 few points
+clip18 113.5 set 132 53.8 few points
+clip18 121.833 serve 43 2.3 shown
+clip18 123.333 set 30 0.3 shown
+clip18 123.633 attack 70 14.8 few points
+clip18 124.6 set 20 0.3 shown
+clip18 126.667 set 21 0.2 shown
+clip18 130.567 attack 11 0.6 shown
+clip18 133.933 dig 30 0.5 residual
+clip18 137.8 serve 15 16.2 few points
+clip18 138.333 receive 16 1.5 shown
+clip18 138.8 dig 14 1.2 shown
+clip18 139.1 dig 7 0.9 shown
+clip18 147.667 serve 29 6.9 residual
+clip18 148.2 receive 17 7.0 uncertainty
+clip18 148.567 dig 46 23.9 uncertainty
+clip18 148.933 dig 34 23.4 uncertainty
+clip18 149.767 set 18 1.2 shown
+clip18 150.133 attack 22 10.5 uncertainty
+clip18 152.667 serve 49 3.7 shown
+clip18 159.367 serve 51 21.6 uncertainty
+clip18 160.2 receive 23 5.6 uncertainty
+clip18 167.367 serve 48 9.4 uncertainty
+clip18 167.667 set 19 6.1 uncertainty
+clip18 168.6 attack 8 0.4 shown
+clip18 171.267 serve 22 14.5 uncertainty
+clip18 172.367 receive 59 19.9 residual
+clip18 172.8 set - - no fit
+clip18 172.967 attack - - no fit
+clip18 173.233 dig 29 10.0 uncertainty
+clip18 173.533 set 27 6.8 uncertainty
+clip18 173.933 attack 16 19.2 few points
+clip18 174.233 dig - - no fit
+clip18 175.4 dig 34 58.3 few points
+clip18 177.667 serve 33 26.9 uncertainty
+clip18 178.4 receive 47 30.6 residual
+label count median min max
+serve 109 37 7 82
+attack 82 23.5 6 85
+set 163 27 7 59
+dig 74 27.0 7 45
+block 17 24 13 53
+receive 39 30 10 43
+free 8 36.0 26 59

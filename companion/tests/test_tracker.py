@@ -109,6 +109,47 @@ def test_touch_while_hidden_is_found():
     assert flight_labels(events) == EXPECTED
 
 
+def _touch_joins(events):
+    """For each touch: (old line's last sighting, new line's first point, its
+    first sighting after that, the segment_end event)."""
+    pts, ends, starts = {}, {}, {}
+    for e in events:
+        if e["type"] == "point" and not e.get("pred"):
+            pts.setdefault(e["seg"], []).append(e)
+        elif e["type"] == "segment_end" and e["reason"] == "touch":
+            ends[e["seg"]] = e
+        elif e["type"] == "segment_start":
+            starts[e["seg"]] = e
+    out = []
+    for sid, end in ends.items():
+        new = next((n for n, st in starts.items() if n > sid and abs(st["flight"] - end["t"]) < 1e-3), None)
+        if new is None or len(pts.get(new, [])) < 2:
+            continue
+        old = [p for p in pts[sid] if p["t"] <= end["t"] + 1e-9]
+        out.append((old[-1], pts[new][0], pts[new][1], end))
+    return out
+
+
+@pytest.mark.parametrize("hide", [[(2.55, 2.75)], [(2.6, 2.85)], [(4.1, 4.3)]])
+def test_hidden_touch_lines_meet_without_a_dip(hide):
+    # Chris: "the tracers will go through their body then back up to the set".
+    # With the ball hidden at the touch, the old line must not run on down a
+    # guessed path and the new one start from there.
+    _, events, _ = run_points(NET, n_rallies=1, hide=hide)
+    assert flight_labels(events) == EXPECTED
+    joins = _touch_joins(events)
+    assert joins
+    for a, first, b, end in joins:
+        ax, ay, bx, by = a["x"] * 16 / 9, a["y"], b["x"] * 16 / 9, b["y"]
+        cx, cy = first["x"] * 16 / 9, first["y"]
+        detour = abs((bx - ax) * (ay - cy) - (ax - cx) * (by - ay)) / max(1e-9, ((bx - ax) ** 2 + (by - ay) ** 2) ** 0.5)
+        assert detour <= 0.02, (end, detour)
+        if not end.get("join"):
+            # The overlay stops the old line at its last sighting, so the new
+            # line must start there (or at a contact that was seen).
+            assert abs(first["x"] - a["x"]) < 1e-4 and abs(first["y"] - a["y"]) < 1e-4
+
+
 def test_no_lines_from_low_confidence_false_sightings():
     _, events, _ = run_points(NET, ball=False, distractors=6, distractor_score=0.1, start_score=0.3)
     assert not [e for e in events if e["type"] == "segment_start"]

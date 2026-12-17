@@ -78,6 +78,10 @@ class TrackerConfig:
     max_candidates: int = 12
     # A touch this soon after a net crossing, near the net, is a block.
     block_window: float = 0.35
+    # A hidden touch whose guessed contact lies further than this (picture
+    # heights) off the straight way between the sightings around it is drawn
+    # as meeting at the last sighting, not dipping through the player.
+    touch_draw_detour: float = 0.015
     # Typical image-space gravity (frame heights / s^2) until learned from real flights.
     gravity_default: float = 1.2
     # While the ball is hidden, keep drawing it on its gravity path for up to this long.
@@ -717,7 +721,7 @@ class Tracker:
         x, y = self._out(p[1], p[2])
         events.append({"type": "point", "seg": seg.id, "t": p[0], "x": round(x, 5), "y": round(y, 5)})
 
-    def _end_segment(self, seg: Segment, t: float, reason: str, events):
+    def _end_segment(self, seg: Segment, t: float, reason: str, events, join=False):
         if seg.end_t is not None:
             return
         seg.end_t = t
@@ -736,6 +740,8 @@ class Tracker:
         if reason == "touch":
             ev["air_time"] = round(t - seg.flight_start_t, 3)
             ev["label"] = seg.label
+        if join:
+            ev["join"] = 1  # the overlay draws the line on to t, where the next flight starts
         events.append(ev)
 
     def _camera_net_distance(self) -> float:
@@ -1906,19 +1912,35 @@ class Tracker:
     def _on_touch(self, events):
         seg = self.current
         contact = self.fpts[-1]
+        drawn = None  # where the overlay starts the new line, if not at the contact
+        join = False
         if self.coast:
             contact, _ = self._touch_contact()
             events.append({"type": "trim", "seg": seg.id, "t": contact[0]})
             self.coast = []
+            # The ball was hidden at the touch, so the contact is a guess along
+            # the old path. If that guess dips away from the straight way between
+            # the last sighting and the first new one (down through the player
+            # and back up), the lines meet at the last sighting instead.
+            if self._detour(self.fpts[-1], contact, self.pending[0]) > self.cfg.touch_draw_detour:
+                drawn = self.fpts[-1]
+            else:
+                join = True  # the old line runs on to the contact
         t_contact = contact[0]
-        self._end_segment(seg, t_contact, "touch", events)
+        self._end_segment(seg, t_contact, "touch", events, join=join)
         label = self._label_for_touch(t_contact, contact[1], contact[2], self.fpts, self.pending)
         self.prev_label = label
         self.last_touch_t = t_contact
         self.crossed_since_touch = False
         new_points = [contact] + self.pending
         self.pending = []
-        self._start_segment(t_contact, label, new_points, t_contact, events)
+        new = self._start_segment(t_contact, label, new_points, t_contact, events)
+        if drawn is not None:
+            x, y = self._out(drawn[1], drawn[2])
+            for ev in events:
+                if ev["type"] == "point" and ev["seg"] == new.id and ev["t"] == t_contact:
+                    ev["x"], ev["y"] = round(x, 5), round(y, 5)
+                    break
         if self.net is not None:
             for a, b in zip(new_points, new_points[1:]):
                 if self._net_side(a[1], a[2]) != self._net_side(b[1], b[2]):
@@ -1926,6 +1948,15 @@ class Tracker:
                     self.crossed_since_touch = True
                     events.append({"type": "net_cross", "t": b[0]})
                     break
+
+    @staticmethod
+    def _detour(a, c, b) -> float:
+        """How far point c lies off the straight line from sighting a to b."""
+        ax, ay, bx, by = a[1], a[2], b[1], b[2]
+        length = math.hypot(bx - ax, by - ay)
+        if length < 1e-9:
+            return math.hypot(c[1] - ax, c[2] - ay)
+        return abs((bx - ax) * (ay - c[2]) - (ax - c[1]) * (by - ay)) / length
 
     def _on_net_cross(self, t, p, events):
         # Deviating points just before the net (e.g. a hit right at the net)

@@ -3,7 +3,7 @@
 Draws thin ball-path tracers over volleyball videos on YouTube while you watch,
 coloured by touch type (serve yellow, set lavender, every other touch one
 shared colour), fading after the next contact or net crossing. Shows air time
-per touch, and ball speed once the court is marked.
+per touch and set height.
 
 It has two parts:
 
@@ -88,26 +88,13 @@ It prints `Listening on ws://127.0.0.1:8765` when ready.
 - **Air time:** the last four touches with their air time. Averages per
   touch type (set tempo and height) are folded away under "Averages"; click it
   to open. Only types with at least three touches are listed.
-- **Ball speed (mark the court once per gym):** click **Mark court** and
-  click the four corners of the far half of the court (a small map shows which
-  corner is next, with a magnifier under the pointer; arrow keys nudge the last
-  click). The helper works out the camera and draws every court line back over
-  the video; if they sit on the real lines, click **Yes, use it**. Each flight
-  is then fitted in 3D (gravity and air drag) and its speed off the hand is
-  shown as "62 km/h" where it started, in the panel, on the rally card and in
-  the CSV. Only speeds the fit is sure of are shown. In a simulated end-line
-  game the median error was 2.5% (worst 9.5%). The court is remembered with
-  the gym's net for later videos from the same camera spot. With the court
-  marked, sets and spikes are also recognised from their path, and a ball that
-  hits the floor ends the point's touch count (the bounce and the player
-  catching it don't count).
 - **Set height:** once a set comes down, "2.1 m above net" appears over its
   highest point, and the panel lists each set's height, the average, and the
   highest set (click to watch). Measured from the ball's size;
   only given for balls that peak near the net, where it's reliable (sets,
   mostly). Within about 0.3 m in tests.
 - **Rally card:** when a point ends, a small card sums it up: rally number,
-  touches, length, the fastest touch and the highest set.
+  touches, length and the highest set.
 - **Rallies:** click one to jump back to it, or **⇩ clip** to save it as a
   video. A box shows where the clip starts and ends: 2.5 s before the serve
   (the toss and run-up) to ¾ s after the ball was last seen. Move either end
@@ -133,8 +120,13 @@ It prints `Listening on ws://127.0.0.1:8765` when ready.
   **[** previous rally (or back to the start of this one), **R** replay the last rally slowly, **G** rallies
   only on/off, **T** tracers on/off, **H** side panel on/off. Tracking, stats
   and rallies only carry on whatever is hidden. YouTube's own keys still work.
-- **Save all touches (CSV):** every touch with its time, rally, air time,
-  speed and set height, for a spreadsheet.
+- **Save all touches (CSV):** every touch with its time, rally, air time
+  and set height, for a spreadsheet.
+- **No ball speed (removed in 0.12.13):** speeds from one end-line camera
+  were never reliable enough. Two careful court markings of the same clips put
+  the camera 19 vs 13 m from the net, which moved serve speeds by 15-45%, and
+  real games showed free balls faster than serves. Speed and the **Mark court**
+  button are gone; set height (from the ball's size) stays.
 
 ### Keep score
 
@@ -277,10 +269,9 @@ python tools/synthetic.py synthetic.mp4   # makes a test video
       "is it one of these?" when the automatic net is wrong
 - [ ] Net finder for floor-level cameras and multi-court halls (ask-to-confirm for now)
 - [ ] Volleyball-trained ball model (TrackNetV3 or YOLO) on the RTX 3080
-- [x] Ball speed after each touch, from a 3D fit through the marked court
+- [x] ~~Ball speed after each touch~~ (removed in 0.12.13: the camera fit from one end-line view was too unsure)
 - [x] Set height above the net, rally summary card, rallies-only playback,
       keyboard shortcuts, rally clips with tracers (ideas from Balltime/Hudl,
       SwingVision and Toptracer)
-- [x] Court calibration (click 4 corners) for exact speeds
-- [ ] Landing spots on a court map (the 3D fit already knows them)
+- [x] ~~Court calibration (click 4 corners)~~ (removed from the extension in 0.12.13 with speed; helper code left unused)
 - [ ] One-click installer; Chrome Web Store

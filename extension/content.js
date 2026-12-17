@@ -10,8 +10,6 @@
   let container = null;
   let canvas = null;
   let ctx = null;
-  let courtLayer = null; // top layer for marking the court, above YouTube's own overlays
-  let courtCtx = null;
   let hud = null;
   let verEl = null;
   let side = null;
@@ -30,14 +28,14 @@
   let framesDone = 0;
   let debugInfo = null; // latest detections from the helper app (debug view)
 
-  const newStore = () => ({ segments: new Map(), flights: [], rallies: [], speeds: new Map(), heights: new Map(), tags: [] });
+  const newStore = () => ({ segments: new Map(), flights: [], rallies: [], heights: new Map() });
   // Live tracking is redone after every seek, so rallies and averages seen live
   // are kept here for the whole video.
   let rallyLog = [];
   let statsLog = {};
-  let touchLog = []; // every touch this video (live), for "fastest" and the CSV export
+  let touchLog = []; // every touch this video (live), for "highest set" and the CSV export
   const CATCH_UP_MS = 160; // a late-confirmed flight draws in over this long
-  const SPEED_TAG_SEC = 1.6; // how long a touch's speed stays on the video
+  const PEAK_TAG_SEC = 1.6; // how long a set's height stays on the video
   let replay = null; // { until, rate } while a rally replays in slow motion
   const FF_RATE = 2; // ] mid-rally: speed while the current point plays out (still tracked)
   // Between points: this fast, with the helper only watching for a ball in the
@@ -80,16 +78,6 @@
     sendHints();
   });
   let skipBtn = null; // "Rallies only" toggle
-  // Ball speed needs the camera, worked out from four court corners the viewer
-  // clicks once per gym (the far half court: a 9 m square on the floor).
-  let court = null; // [[x, y] x 4] picture fractions, far-left, far-right, centre-right, centre-left
-  let courtPick = null; // { pts, mouse, wasPlaying } while clicking the corners
-  let courtCheck = null; // { pts, res } helper's answer, drawn for the viewer to confirm
-  let courtReq = 0;
-  let courtSnapReq = 0;
-  let courtBox = null;
-  let showCourtUntil = 0;
-  let courtLines = null; // the marked court drawn back from the helper's camera
   let orphaned = false;
   let labelRecord;
   let scorePanel = null;
@@ -219,10 +207,6 @@
       onNetResult(msg.result, msg.sig);
     } else if (msg.type === "net_sig") {
       onNetSig(msg);
-    } else if (msg.type === "court_snap_result") {
-      finishCourtSnap(msg.req, msg.corners);
-    } else if (msg.type === "court_result") {
-      onCourtResult(msg);
     } else if (msg.type === "hello") {
       captureWidth = msg.capture_width || 640;
       helperDetector = msg.detector || null;
@@ -254,8 +238,8 @@
   function sendConfig() {
     if (!video) return;
     const aspect = video.videoWidth && video.videoHeight ? video.videoWidth / video.videoHeight : 16 / 9;
-    const c = courtCheck ? courtCheck.pts : courtPick && courtPick.sent ? courtPick.sent : court;
-    send({ type: "config", aspect, net, debug: !!settings.showDebug, court: c || null, court_req: courtReq });
+    // No court corners: ball speed, the only thing they were for, was removed.
+    send({ type: "config", aspect, net, debug: !!settings.showDebug });
   }
 
   // ---------------------------------------------------------------- events
@@ -283,7 +267,6 @@
   }
 
   function applyEvents(events, store) {
-    if (!store.speeds) store.speeds = new Map();
     if (!store.heights) store.heights = new Map();
     for (const ev of events) {
       const id = ev.seg != null ? ev.seg : null;
@@ -316,8 +299,8 @@
           break;
         }
         case "floor": {
-          // The ball came down onto the floor (seen with the court marked): the
-          // point's touches end here.
+          // The ball came down onto the floor: the point's touches end here.
+          // (Only sent by a helper given court corners, which are no longer sent.)
           if (ralliesFrozen(store)) break;
           const list = store === live ? rallyLog : store.rallies;
           const r = [...list].reverse().find((x) => x.t <= ev.t);
@@ -368,24 +351,6 @@
           }
           break;
         }
-        case "speed": {
-          // Ball speed off the hand, from a 3D fit of the whole flight through
-          // the camera worked out from the marked court. It comes as the flight
-          // ends. (Older helpers sent guesses without "sd": those aren't shown.)
-          if (ev.sd == null) break;
-          const kmh = plausibleKmh(ev.label, ev.kmh);
-          if (kmh == null) break;
-          store.speeds.set(ev.flight, kmh);
-          let first = null;
-          for (const sg of store.segments.values()) {
-            if (sg.flight !== ev.flight) continue;
-            sg.kmh = kmh;
-            sg.kmhAt = ev.t;
-            if (sg.pts.length && (!first || sg.pts[0].t < first.pts[0].t)) first = sg;
-          }
-          if (first) addSpeedTag(store, first, kmh, ev.t);
-          break;
-        }
         case "segment_end": {
           const s = store.segments.get(id);
           if (s) s.end = ev.t;
@@ -396,21 +361,14 @@
             if (r && !r.closed && ev.t > (r.lastBall || 0)) r.lastBall = ev.t;
           }
           if (ev.reason === "touch" && ev.air_time != null) {
-            const kmh = s ? store.speeds.get(s.flight) : undefined;
             const peak = s ? store.heights.get(s.flight) : undefined;
             const flight = s ? s.flight : ev.t - ev.air_time;
             // A flight first thought to have ended untouched, then touched after all.
             const untouched = (f) => f.flight === flight && f.air == null;
             const early = store.flights.find(untouched) || (store === live ? touchLog.find(untouched) : null);
             if (early) removeRec(store, early);
-            const rec = { label: ev.label, air: ev.air_time, t: ev.t, flight, kmh, peak };
+            const rec = { label: ev.label, air: ev.air_time, t: ev.t, flight, peak };
             if (s) s.touch = rec;
-            addRec(store, rec);
-          } else if (s && store.speeds.has(s.flight) && !store.flights.some((f) => f.flight === s.flight)) {
-            // The flight ended with no touch seen (a kill, an ace, out of the
-            // picture): keep its speed for the lists, with no air time.
-            const rec = { label: s.label, air: null, t: ev.t, flight: s.flight, kmh: store.speeds.get(s.flight), peak: store.heights.get(s.flight) };
-            s.touch = rec;
             addRec(store, rec);
           }
           break;
@@ -463,17 +421,13 @@
     store.flights.push(rec);
     if (store !== live) return;
     if (store.flights.length > 6) store.flights.shift();
-    const k = statsLog[rec.label] || (statsLog[rec.label] = { n: 0, sum: 0, vn: 0, vsum: 0, hn: 0, hsum: 0, seen: new Set() });
+    const k = statsLog[rec.label] || (statsLog[rec.label] = { n: 0, sum: 0, hn: 0, hsum: 0, seen: new Set() });
     const key = statKey(rec);
     if (!k.seen.has(key)) {
       k.seen.add(key);
       if (rec.air != null) {
         k.n++;
         k.sum += rec.air;
-      }
-      if (rec.kmh != null) {
-        k.vn++;
-        k.vsum += rec.kmh;
       }
       if (rec.peak != null) {
         k.hn++;
@@ -499,10 +453,6 @@
           k.n--;
           k.sum -= g.air;
         }
-        if (g.kmh != null) {
-          k.vn--;
-          k.vsum -= g.kmh;
-        }
         if (g.peak != null) {
           k.hn--;
           k.hsum -= g.peak;
@@ -510,14 +460,6 @@
       }
     }
     renderSide(true);
-  }
-
-  // "82 km/h" next to where the flight started, shown as its speed comes in.
-  function addSpeedTag(store, seg, kmh, at) {
-    const p = seg.pts[Math.min(seg.pts.length - 1, 2)];
-    store.tags = (store.tags || []).filter((g) => g.flight !== seg.flight);
-    store.tags.push({ flight: seg.flight, label: seg.label, x: p.x, y: p.y, kmh, at });
-    if (store === live && store.tags.length > 8) store.tags.shift();
   }
 
   // ------------------------------------------------------------- page setup
@@ -541,9 +483,6 @@
     canvas = el("canvas", "vbt-canvas");
     container.appendChild(canvas);
     ctx = canvas.getContext("2d");
-    courtLayer = el("canvas", "vbt-court-layer");
-    container.appendChild(courtLayer);
-    courtCtx = courtLayer.getContext("2d");
 
     // Version, always shown top left, so an old install is never used by accident.
     verEl = el("div", "vbt-version", `v${chrome.runtime.getManifest().version}`);
@@ -565,12 +504,6 @@
       netDetect = { tries: 0, results: [], busy: false, gaveUp: false, nextAt: 0, forced: true };
       flashStatus("Looking for the net…", 4000);
     });
-    const courtBtn = el("button", "vbt-btn", "Mark court");
-    courtBtn.title = "For ball speeds: click the 4 corners of the far half of the court (once per gym)";
-    courtBtn.addEventListener("click", (e) => {
-      e.stopPropagation();
-      startCourtPick();
-    });
     skipBtn = el("button", "vbt-btn", "Rallies only");
     skipBtn.title = "Skip the time between points (G). Fast-forwards until the next serve.";
     skipBtn.classList.toggle("vbt-on", !!settings.skipDead);
@@ -578,7 +511,7 @@
       e.stopPropagation();
       setSkipDead(!settings.skipDead);
     });
-    hud.append(statusEl, netBtn, autoBtn, courtBtn, skipBtn);
+    hud.append(statusEl, netBtn, autoBtn, skipBtn);
     container.appendChild(hud);
     window.addEventListener("keydown", onKey, true);
 
@@ -605,9 +538,6 @@
     side = el("div", "vbt-side");
     container.appendChild(side);
 
-    courtBox = el("div", "vbt-ask vbt-court");
-    container.appendChild(courtBox);
-
     v.addEventListener("seeking", onSeek);
     v.addEventListener("ended", onScoutEnded);
     v.addEventListener("loadedmetadata", onNewMedia);
@@ -620,7 +550,6 @@
   function detach() {
     if (!video) return;
     if (picking) stopPicking();
-    if (courtPick || courtCheck) stopCourtPick(false);
     video.removeEventListener("seeking", onSeek);
     video.removeEventListener("ended", onScoutEnded);
     video.removeEventListener("loadedmetadata", onNewMedia);
@@ -633,9 +562,9 @@
     ffPending = null;
     stopChoosing();
     closeClipBox();
-    for (const n of [canvas, courtLayer, verEl, hud, side, netAsk, cardEl, courtBox]) n && n.remove();
-    courtLayer = courtCtx = verEl = null;
-    video = canvas = ctx = hud = side = statusEl = netAsk = cardEl = skipBtn = courtBox = null;
+    for (const n of [canvas, verEl, hud, side, netAsk, cardEl]) n && n.remove();
+    verEl = null;
+    video = canvas = ctx = hud = side = statusEl = netAsk = cardEl = skipBtn = null;
     scorePanel = scoreText = scoreWhy = scoreOk = null;
     netAskText = netYesBtn = netNoBtn = null;
     live = newStore();
@@ -703,12 +632,8 @@
       scoreChanges = data["score:" + key]?.changes || [];
       refreshScore();
     });
-    court = null;
-    courtLines = null;
-    chrome.storage.local.get(["net:" + key, "cache:" + key, "court:" + key], (o) => {
+    chrome.storage.local.get(["net:" + key, "cache:" + key], (o) => {
       if (key !== videoKey()) return;
-      const sc = o["court:" + key];
-      court = sc && Array.isArray(sc.c) && sc.c.length === 4 ? sc.c : null;
       const saved = o["net:" + key];
       net = saved ? (Array.isArray(saved) ? saved : saved.p) : null;
       netAuto = !!(saved && saved.auto);
@@ -893,558 +818,6 @@
     flashStatus("Net set ✓");
   }
 
-  // ------------------------------------------------------ court marking
-  // Four clicks, with a magnifier under the pointer and a little court map
-  // showing which corner is next. The helper works out the camera and draws
-  // every court line back over the video: if they sit on the real lines, the
-  // camera is right and speeds can be trusted.
-  const CORNER_NAMES = [
-    "far left corner: left sideline meets the far end line",
-    "far right corner: right sideline meets the far end line",
-    "right end of the centre line, under the net",
-    "left end of the centre line, under the net",
-  ];
-
-  function startCourtPick() {
-    if (!video || !canvas) return;
-    if (!connected) return flashStatus("Start the helper app first", 3000);
-    if (picking) stopPicking();
-    const wasPlaying = courtPick ? courtPick.wasPlaying : courtCheck ? courtCheck.wasPlaying : !video.paused;
-    courtCheck = null;
-    removeCheckListeners();
-    courtPick = { pts: [], mouse: null, wasPlaying };
-    video.pause(); // a still picture to click on
-    for (const t of PICK_EVENTS) window.addEventListener(t, onCourtEvent, true);
-    window.addEventListener("pointermove", onCourtMove, true);
-    window.addEventListener("keydown", onCourtKey, true);
-    hud.classList.add("vbt-attn");
-    renderCourtBox();
-  }
-
-  function stopCourtPick(resume = true) {
-    const was = courtPick || courtCheck;
-    const play = courtPick ? courtPick.wasPlaying : courtCheck ? courtCheck.wasPlaying : false;
-    courtPick = null;
-    courtCheck = null;
-    for (const t of PICK_EVENTS) window.removeEventListener(t, onCourtEvent, true);
-    window.removeEventListener("pointermove", onCourtMove, true);
-    window.removeEventListener("keydown", onCourtKey, true);
-    removeCheckListeners();
-    if (container) container.style.cursor = "";
-    if (courtBox) courtBox.classList.remove("vbt-show");
-    hud && hud.classList.remove("vbt-attn");
-    if (was) sendConfig(); // back to the court in use (or none)
-    if (resume && play && video) video.play().catch(() => {});
-    setStatus();
-  }
-
-  function courtXY(e) {
-    const r = canvas.getBoundingClientRect();
-    return [(e.clientX - r.left) / r.width, (e.clientY - r.top) / r.height];
-  }
-
-  function onCourtMove(e) {
-    if (!courtPick || !canvas) return;
-    const [x, y] = courtXY(e);
-    courtPick.mouse = x >= 0 && x <= 1 && y >= 0 && y <= 1 ? [x, y] : null;
-  }
-
-  function onCourtEvent(e) {
-    if (!courtPick || !canvas) return;
-    if ((courtBox && courtBox.contains(e.target)) || (hud && hud.contains(e.target))) return;
-    const [x, y] = courtXY(e);
-    if (x < 0 || x > 1 || y < 0 || y > 1) return;
-    e.stopImmediatePropagation();
-    e.preventDefault();
-    const pts = courtPick.pts;
-    if (e.type === "pointerdown" && pts.length < 4) {
-      pts.push([x, y]);
-      renderCourtBox();
-      return;
-    }
-    // Send on the click that ends the fourth press, so none of it reaches YouTube.
-    if (e.type === "click" && pts.length === 4 && !courtPick.sent && !courtPick.snapReq) {
-      const req = ++courtSnapReq;
-      courtPick.snapReq = req;
-      const jpeg = grabJpeg(video.videoWidth);
-      if (connected && jpeg && send({ type: "court_snap", req, corners: pts, jpeg })) {
-        setTimeout(() => finishCourtSnap(req), 1200);
-        renderCourtBox();
-      } else {
-        finishCourtSnap(req);
-      }
-    }
-  }
-
-  function finishCourtSnap(req, corners) {
-    if (!courtPick || courtPick.snapReq !== req) return;
-    courtPick.snapReq = null;
-    const clicks = courtPick.pts.map(p => [...p]);
-    courtPick.sent = clicks.map((p, i) => {
-      const next = corners?.[i];
-      if (!Array.isArray(next) || next.length !== 2 || next.some(v => !Number.isFinite(v) || v < 0 || v > 1)) return p;
-      const distance = Math.hypot((next[0] - p[0]) * video.videoWidth, (next[1] - p[1]) * video.videoHeight);
-      return distance > 0.05 && distance <= 12.000001 ? next : p;
-    });
-    courtPick.original = clicks;
-    courtReq++;
-    sendConfig();
-    renderCourtBox();
-  }
-
-  function onCourtKey(e) {
-    if (!courtPick && !courtCheck) return;
-    const k = e.key;
-    if (k === "Escape") {
-      e.stopPropagation();
-      e.preventDefault();
-      return stopCourtPick();
-    }
-    if (courtCheck) return nudgeCheckCorner(e);
-    if (!courtPick) return;
-    if (k === "Backspace" || ((k === "z" || k === "Z") && (e.ctrlKey || e.metaKey))) {
-      e.stopPropagation();
-      e.preventDefault();
-      return undoCorner();
-    }
-    // Arrow keys nudge the last corner by one video pixel (Shift: five).
-    const d = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[k];
-    const last = courtPick.pts[courtPick.pts.length - 1];
-    if (!d || !last || courtPick.sent || courtPick.snapReq) return;
-    e.stopPropagation();
-    e.preventDefault();
-    const step = e.shiftKey ? 5 : 1;
-    last[0] = Math.min(1, Math.max(0, last[0] + (d[0] * step) / (video.videoWidth || 1280)));
-    last[1] = Math.min(1, Math.max(0, last[1] + (d[1] * step) / (video.videoHeight || 720)));
-  }
-
-  function undoCorner() {
-    if (!courtPick || courtPick.sent || courtPick.snapReq) return;
-    courtPick.pts.pop();
-    renderCourtBox();
-  }
-
-  function onCourtResult(msg) {
-    if (msg.req !== courtReq) return; // a court sent with an ordinary config
-    if (msg.ok) courtLines = msg.lines ? { lines: msg.lines, net: msg.net_lines || [] } : null;
-    if (courtCheck && !courtPick) {
-      // A corner was dragged: redraw the court from the new corners, or put
-      // the corner back if they no longer fit a court.
-      courtCheck.pending = false;
-      if (msg.ok) {
-        courtCheck.res = msg;
-        courtCheck.good = courtCheck.pts;
-        courtCheck.error = null;
-      } else {
-        courtCheck.pts = courtCheck.good;
-        courtCheck.error = "That doesn't fit a court, so the corner went back. Try again.";
-        courtReq++;
-        sendConfig();
-      }
-      renderCourtBox();
-      return;
-    }
-    if (!courtPick || !courtPick.sent) return;
-    if (!msg.ok && courtPick.original && courtPick.sent.some((p, i) => p !== courtPick.original[i])) {
-      courtPick.sent = courtPick.original;
-      courtReq++;
-      sendConfig();
-      return;
-    }
-    if (!msg.ok) {
-      courtPick.pts = [];
-      courtPick.sent = null;
-      courtPick.error = msg.error || "Those corners didn't work. Try again.";
-      renderCourtBox();
-      return;
-    }
-    courtCheck = { pts: courtPick.sent, good: courtPick.sent, original: courtPick.original, res: msg, wasPlaying: courtPick.wasPlaying, sel: null, drag: null };
-    courtPick = null;
-    for (const t of PICK_EVENTS) window.removeEventListener(t, onCourtEvent, true);
-    window.removeEventListener("pointermove", onCourtMove, true);
-    for (const t of CHECK_EVENTS) window.addEventListener(t, onCheckEvent, true);
-    renderCourtBox();
-  }
-
-  function confirmCourt() {
-    if (!courtCheck || courtCheck.pending || courtCheck.drag) return;
-    court = courtCheck.pts;
-    const key = videoKey();
-    chrome.storage.local.set({ ["court:" + key]: { c: court } });
-    // Remember it with this gym's net, for later videos from the same spot.
-    const m = netMem.find((x) => x.vk === key || x.id === netFromMem);
-    if (m && net) {
-      m.court = moveWithNet(court, net, m.p);
-      saveMem();
-    } else if (net) rememberNet(net);
-    showCourtUntil = performance.now() + 2500;
-    stopCourtPick();
-    flashStatus("Court marked ✓ Ball speeds on", 4500);
-    renderSide(true);
-  }
-
-  function forgetCourt() {
-    court = null;
-    courtLines = null;
-    chrome.storage.local.remove("court:" + videoKey());
-    const m = netMem.find((x) => x.vk === videoKey() || x.id === netFromMem);
-    if (m && m.court) {
-      delete m.court;
-      saveMem();
-    }
-    stopCourtPick();
-    flashStatus("Court cleared: no ball speeds", 3000);
-    renderSide(true);
-  }
-
-  // Move points along with the net: the same turn, zoom and shift that takes
-  // net a to net b (a camera put back in nearly the same spot).
-  function moveWithNet(pts, a, b) {
-    if (!a || !b) return pts.map((p) => [...p]);
-    const A = video && video.videoWidth ? video.videoWidth / video.videoHeight : 16 / 9;
-    const c = (p) => [p[0] * A, p[1]];
-    const [a0, a1, b0, b1] = [c(a[0]), c(a[1]), c(b[0]), c(b[1])];
-    const da = [a1[0] - a0[0], a1[1] - a0[1]];
-    const db = [b1[0] - b0[0], b1[1] - b0[1]];
-    const n = da[0] * da[0] + da[1] * da[1] || 1;
-    // s = db / da as complex numbers
-    const sr = (db[0] * da[0] + db[1] * da[1]) / n;
-    const si = (db[1] * da[0] - db[0] * da[1]) / n;
-    return pts.map((p) => {
-      const q = [c(p)[0] - a0[0], c(p)[1] - a0[1]];
-      const x = b0[0] + sr * q[0] - si * q[1];
-      const y = b0[1] + si * q[0] + sr * q[1];
-      return [x / A, y];
-    });
-  }
-
-  function courtMap(next, done) {
-    // A court seen from behind the near end line; the far half is on top.
-    const C = [[35, 8], [85, 8], [96, 44], [24, 44]];
-    const NS = "http://www.w3.org/2000/svg";
-    const svg = document.createElementNS(NS, "svg");
-    svg.setAttribute("viewBox", "0 0 120 100");
-    svg.setAttribute("class", "vbt-map");
-    const add = (tag, attrs) => {
-      const n = document.createElementNS(NS, tag);
-      for (const [k, v] of Object.entries(attrs)) n.setAttribute(k, v);
-      svg.appendChild(n);
-      return n;
-    };
-    const line = (x1, y1, x2, y2, cls = "ln") => add("line", { x1, y1, x2, y2, class: cls });
-    line(35, 8, 85, 8);
-    line(35, 8, 4, 96);
-    line(85, 8, 116, 96);
-    line(4, 96, 116, 96);
-    line(24, 44, 96, 44);
-    line(30, 26, 90, 26, "ln thin"); // far attack line
-    line(18, 61, 102, 61, "ln thin"); // near attack line
-    add("rect", { x: 22, y: 33, width: 76, height: 8, class: "net" });
-    add("path", { d: "M35 8 L85 8 L96 44 L24 44 Z", class: "half" });
-    C.forEach(([x, y], i) => {
-      const cls = i === next ? "dot next" : i < done ? "dot done" : "dot";
-      add("circle", { cx: x, cy: y, r: i === next ? 6.5 : 5, class: cls });
-      const t = add("text", { x, y: y + 2.6, class: "num" });
-      t.textContent = String(i + 1);
-    });
-    return svg;
-  }
-
-  function renderCourtBox() {
-    if (!courtBox) return;
-    courtBox.textContent = "";
-    courtBox.classList.add("vbt-show");
-    const btn = (text, fn, title) => {
-      const b = el("button", "vbt-btn", text);
-      if (title) b.title = title;
-      b.addEventListener("mousedown", (e) => e.stopPropagation());
-      b.addEventListener("click", (e) => {
-        e.stopPropagation();
-        e.preventDefault();
-        fn();
-      });
-      return b;
-    };
-    const textCol = el("div", "vbt-court-text");
-    const buttons = el("div", "vbt-court-btns");
-    if (courtCheck) {
-      const r = courtCheck.res;
-      courtBox.appendChild(courtMap(-1, 4));
-      textCol.append(
-        el("div", "big", "Do the yellow lines sit on the court's lines?"),
-        el("div", null, "All of them, including the near half and the 3 m lines. If some are off, drag the corner that's wrong (arrow keys then nudge it a pixel at a time)."),
-        el("div", "dim", `Camera ${r.height_m} m up, ${r.behind_net_m} m behind the net · net ${r.net_height === 2.24 ? "2.24 m (women)" : "2.43 m (men)"}`)
-      );
-      if (courtCheck.original && courtCheck.pts.some((p, i) => p !== courtCheck.original[i])) {
-        textCol.appendChild(el("div", "dim", "Hollow circles mark your clicks. The filled dots show the adjusted corners."));
-      }
-      if (courtCheck.pending) textCol.appendChild(el("div", "dim", "Redrawing the court…"));
-      if (courtCheck.error) textCol.appendChild(el("div", "err", courtCheck.error));
-      const yes = btn("Yes, use it", confirmCourt);
-      yes.disabled = !!(courtCheck.pending || courtCheck.drag);
-      buttons.append(yes);
-      if (courtCheck.original && courtCheck.pts.some((p, i) => p !== courtCheck.original[i])) {
-        buttons.append(btn("Use original clicks", () => {
-          const { original, wasPlaying } = courtCheck;
-          courtCheck = null;
-          courtPick = { pts: original, sent: original, original, wasPlaying };
-          courtReq++;
-          sendConfig();
-          renderCourtBox();
-        }));
-      }
-      buttons.append(btn("Redo", startCourtPick), btn("Cancel", () => stopCourtPick()));
-    } else if (courtPick) {
-      const n = courtPick.pts.length;
-      courtBox.appendChild(courtMap(n < 4 ? n : -1, n));
-      if (courtPick.snapReq) textCol.append(el("div", "big", "Checking for painted lines…"));
-      else if (courtPick.sent) textCol.append(el("div", "big", "Working out the camera…"));
-      else {
-        textCol.append(
-          el("div", "big", `Click corner ${n + 1} of 4`),
-          el("div", null, CORNER_NAMES[n]),
-          el("div", "dim", "Click the outside edge of the lines. Arrow keys nudge the last click; Backspace undoes it.")
-        );
-        if (courtPick.error) textCol.appendChild(el("div", "err", courtPick.error));
-      }
-      if (n && !courtPick.sent && !courtPick.snapReq) buttons.append(btn("Undo", undoCorner));
-      if (court && !n) buttons.append(btn("Clear court", forgetCourt, "Stop showing ball speeds for this video"));
-      buttons.append(btn("Cancel", () => stopCourtPick()));
-    }
-    courtBox.append(textCol, buttons);
-  }
-
-  // Corners clicked so far, the outline between them and a magnifier.
-  // ------------------------------------------ dragging corners to fix them
-  // While the viewer checks the drawn court, each corner is a handle: press
-  // and drag it onto the real corner (with the magnifier), or nudge the last
-  // one with the arrow keys. The helper redraws the court after each change.
-  const CHECK_EVENTS = ["pointerdown", "pointermove", "pointerup", "pointercancel", "mousedown", "mouseup", "click", "dblclick"];
-  const HANDLE_PX = 16; // how close (CSS px) a press must be to grab a corner
-
-  function removeCheckListeners() {
-    for (const t of CHECK_EVENTS) window.removeEventListener(t, onCheckEvent, true);
-  }
-
-  function nearestHandle(e) {
-    const r = canvas.getBoundingClientRect();
-    let best = null;
-    let bestD = HANDLE_PX;
-    courtCheck.pts.forEach((p, i) => {
-      const d = Math.hypot(r.left + p[0] * r.width - e.clientX, r.top + p[1] * r.height - e.clientY);
-      if (d <= bestD) {
-        best = i;
-        bestD = d;
-      }
-    });
-    return best;
-  }
-
-  function onCheckEvent(e) {
-    if (!courtCheck || !canvas) return;
-    const drag = courtCheck.drag;
-    if (!drag && ((courtBox && courtBox.contains(e.target)) || (hud && hud.contains(e.target)))) return;
-    const [x, y] = courtXY(e);
-    const inside = x >= 0 && x <= 1 && y >= 0 && y <= 1;
-    if (e.type === "pointermove") {
-      if (drag) {
-        const nx = Math.min(1, Math.max(0, x + drag.off[0]));
-        const ny = Math.min(1, Math.max(0, y + drag.off[1]));
-        courtCheck.pts = courtCheck.pts.map((p, i) => (i === drag.i ? [nx, ny] : p));
-        e.stopImmediatePropagation();
-        e.preventDefault();
-      } else if (container) {
-        container.style.cursor = inside && nearestHandle(e) != null ? "grab" : "";
-      }
-      return;
-    }
-    if (!drag && !inside) return;
-    // Nothing on the video reaches YouTube while checking (a click would play it).
-    e.stopImmediatePropagation();
-    e.preventDefault();
-    if (e.type === "pointerdown") {
-      const i = nearestHandle(e);
-      if (i == null) return;
-      const p = courtCheck.pts[i];
-      courtCheck.drag = { i, off: [p[0] - x, p[1] - y] };
-      courtCheck.sel = i;
-      courtCheck.error = null;
-      if (container) container.style.cursor = "grabbing";
-      renderCourtBox();
-    } else if ((e.type === "pointerup" || e.type === "pointercancel") && drag) {
-      courtCheck.drag = null;
-      if (container) container.style.cursor = "grab";
-      if (courtCheck.pts[drag.i] !== courtCheck.good[drag.i]) resolveCheck();
-      else renderCourtBox();
-    }
-  }
-
-  // Arrow keys nudge the last dragged corner by one video pixel (Shift: five).
-  function nudgeCheckCorner(e) {
-    const d = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[e.key];
-    const i = courtCheck.sel;
-    if (!d || i == null || courtCheck.drag) return;
-    e.stopPropagation();
-    e.preventDefault();
-    const step = e.shiftKey ? 5 : 1;
-    const p = courtCheck.pts[i];
-    const q = [
-      Math.min(1, Math.max(0, p[0] + (d[0] * step) / (video.videoWidth || 1280))),
-      Math.min(1, Math.max(0, p[1] + (d[1] * step) / (video.videoHeight || 720))),
-    ];
-    courtCheck.pts = courtCheck.pts.map((r, j) => (j === i ? q : r));
-    clearTimeout(courtCheck.nudgeT);
-    courtCheck.nudgeT = setTimeout(resolveCheck, 250);
-  }
-
-  function resolveCheck() {
-    if (!courtCheck) return;
-    // Corners placed by hand are the viewer's call: no more "original clicks".
-    courtCheck.original = null;
-    courtCheck.pending = true;
-    courtReq++;
-    sendConfig();
-    renderCourtBox();
-  }
-
-  function drawCornerHandles(W, H, dpr) {
-    const c = courtCheck;
-    c.pts.forEach((p, i) => {
-      const on = c.sel === i;
-      ctx.beginPath();
-      ctx.arc(p[0] * W, p[1] * H, (on ? 8 : 7) * dpr, 0, Math.PI * 2);
-      ctx.fillStyle = on ? "rgba(255,212,0,0.45)" : "rgba(255,212,0,0.2)";
-      ctx.fill();
-      ctx.lineWidth = 2 * dpr;
-      ctx.strokeStyle = on ? "#fff" : "rgba(255,255,255,0.85)";
-      ctx.stroke();
-      ctx.beginPath();
-      ctx.arc(p[0] * W, p[1] * H, 1.5 * dpr, 0, Math.PI * 2);
-      ctx.fillStyle = "#fff";
-      ctx.fill();
-    });
-    if (c.drag) drawLens(c.pts[c.drag.i], W, H, dpr);
-  }
-
-  // Everything for marking the court is drawn on its own layer above the
-  // player, before the tracers, so nothing YouTube shows over a paused video
-  // and no error in the tracer drawing can hide it.
-  function drawCourtLayer(W, H, dpr) {
-    if (!courtLayer) return;
-    const main = ctx;
-    ctx = courtCtx;
-    try {
-      if (courtCheck) {
-        drawCourtLines({ lines: courtCheck.res.lines || [], net: courtCheck.res.net_lines || [] }, W, H, dpr);
-        if (!courtCheck.drag) drawCornerMoves(W, H, dpr);
-        drawCornerHandles(W, H, dpr);
-      } else if (courtLines && court && performance.now() < showCourtUntil) drawCourtLines(courtLines, W, H, dpr);
-      if (courtPick) drawCourtPick(W, H, dpr);
-    } finally {
-      ctx = main;
-    }
-  }
-
-  function drawCornerMoves(W, H, dpr) {
-    if (!courtCheck.original) return;
-    ctx.save();
-    ctx.strokeStyle = "#fff";
-    ctx.fillStyle = "#ffe06a";
-    ctx.lineWidth = 1.5 * dpr;
-    courtCheck.pts.forEach((p, i) => {
-      const click = courtCheck.original[i];
-      if (p === click) return;
-      ctx.beginPath();
-      ctx.arc(click[0] * W, click[1] * H, 4 * dpr, 0, Math.PI * 2);
-      ctx.stroke();
-      ctx.beginPath();
-      ctx.moveTo(click[0] * W, click[1] * H);
-      ctx.lineTo(p[0] * W, p[1] * H);
-      ctx.stroke();
-      ctx.beginPath();
-      ctx.arc(p[0] * W, p[1] * H, 3 * dpr, 0, Math.PI * 2);
-      ctx.fill();
-    });
-    ctx.restore();
-  }
-
-  function drawCourtPick(W, H, dpr) {
-    const pts = courtPick.pts;
-    ctx.lineWidth = 2 * dpr;
-    ctx.strokeStyle = "rgba(255,212,0,0.95)";
-    ctx.fillStyle = "rgba(255,212,0,0.95)";
-    if (pts.length > 1) {
-      ctx.beginPath();
-      pts.forEach((p, i) => (i ? ctx.lineTo(p[0] * W, p[1] * H) : ctx.moveTo(p[0] * W, p[1] * H)));
-      if (pts.length === 4) ctx.closePath();
-      ctx.stroke();
-    }
-    for (const p of pts) {
-      ctx.beginPath();
-      ctx.arc(p[0] * W, p[1] * H, 3 * dpr, 0, Math.PI * 2);
-      ctx.fill();
-    }
-    const m = courtPick.mouse || (pts.length ? pts[pts.length - 1] : null);
-    if (!m || courtPick.sent) return;
-    drawLens(m, W, H, dpr);
-  }
-
-  function drawLens(m, W, H, dpr) {
-    if (!video.videoWidth) return;
-    // Magnifier: 4x around the pointer, beside it and away from the
-    // instructions at the top, so it covers neither.
-    const R = 70 * dpr;
-    const zoom = 4;
-    const cx = Math.min(W - R - 4, Math.max(R + 4, m[0] * W + (m[0] > 0.7 ? -R - 30 * dpr : R + 30 * dpr)));
-    const cy = Math.min(H - R - 4, Math.max(R + 4, m[1] * H + (m[1] < 0.55 ? R + 20 * dpr : -R - 20 * dpr)));
-    const vw = video.videoWidth;
-    const vh = video.videoHeight;
-    const sw = ((2 * R) / zoom) * (vw / W);
-    const sh = ((2 * R) / zoom) * (vh / H);
-    ctx.save();
-    ctx.beginPath();
-    ctx.arc(cx, cy, R, 0, Math.PI * 2);
-    ctx.clip();
-    try {
-      ctx.drawImage(video, m[0] * vw - sw / 2, m[1] * vh - sh / 2, sw, sh, cx - R, cy - R, 2 * R, 2 * R);
-    } catch (err) {
-      ctx.fillStyle = "#222";
-      ctx.fillRect(cx - R, cy - R, 2 * R, 2 * R);
-    }
-    ctx.strokeStyle = "rgba(255,212,0,0.9)";
-    ctx.lineWidth = 1 * dpr;
-    ctx.beginPath();
-    ctx.moveTo(cx - R, cy);
-    ctx.lineTo(cx - 5 * dpr, cy);
-    ctx.moveTo(cx + 5 * dpr, cy);
-    ctx.lineTo(cx + R, cy);
-    ctx.moveTo(cx, cy - R);
-    ctx.lineTo(cx, cy - 5 * dpr);
-    ctx.moveTo(cx, cy + 5 * dpr);
-    ctx.lineTo(cx, cy + R);
-    ctx.stroke();
-    ctx.restore();
-    ctx.lineWidth = 2 * dpr;
-    ctx.strokeStyle = "rgba(255,255,255,0.9)";
-    ctx.beginPath();
-    ctx.arc(cx, cy, R, 0, Math.PI * 2);
-    ctx.stroke();
-  }
-
-  function drawCourtLines(lines, W, H, dpr) {
-    ctx.lineWidth = 2 * dpr;
-    ctx.setLineDash([]);
-    const poly = (pl) => {
-      ctx.beginPath();
-      pl.forEach((p, i) => (i ? ctx.lineTo(p[0] * W, p[1] * H) : ctx.moveTo(p[0] * W, p[1] * H)));
-      ctx.stroke();
-    };
-    ctx.strokeStyle = "rgba(255,212,0,0.95)";
-    for (const pl of lines.lines) poly(pl);
-    ctx.strokeStyle = "rgba(0,229,255,0.95)";
-    for (const pl of lines.net) poly(pl);
-  }
-
   // ------------------------------------------------------- auto net finder
   // When a video has no net yet, send the helper app a frame every 1.5 s. It
   // looks for the net in the median of the frames so far (players move, the
@@ -1478,12 +851,6 @@
       if (m) {
         m.at = Date.now();
         saveMem();
-        if (m.court && !court) {
-          // Same gym: the court is where it was, moved as much as the net moved.
-          court = moveWithNet(m.court, m.p, result.net);
-          chrome.storage.local.set({ ["court:" + videoKey()]: { c: court, mem: m.id } });
-          sendConfig();
-        }
       }
       showNetUntil = performance.now() + 3000;
       flashStatus("Same gym as an earlier video: net set ✓", 4000);
@@ -1686,11 +1053,8 @@
   }
 
   function addMem(p, sig, key) {
-    const old = netMem.find((m) => m.vk === key);
     netMem = netMem.filter((m) => m.vk !== key);
     const entry = { id: Date.now(), p, sig, vk: key, at: Date.now() };
-    if (key === videoKey() && court) entry.court = court;
-    else if (old && old.court) entry.court = moveWithNet(old.court, old.p, p);
     netMem.unshift(entry);
     netMem.sort((a, b) => (b.at || 0) - (a.at || 0));
     netMem = netMem.slice(0, MEM_MAX);
@@ -1906,15 +1270,6 @@
     canvas.style.width = r.width + "px";
     canvas.style.height = r.height + "px";
     ctx.clearRect(0, 0, W, H);
-    if (courtLayer) {
-      if (courtLayer.width !== W || courtLayer.height !== H) {
-        courtLayer.width = W;
-        courtLayer.height = H;
-      }
-      Object.assign(courtLayer.style, { left: canvas.style.left, top: canvas.style.top, width: canvas.style.width, height: canvas.style.height });
-      courtCtx.clearRect(0, 0, W, H);
-      drawCourtLayer(W, H, dpr);
-    }
     if (!settings.enabled) return;
 
     const now = video.currentTime;
@@ -2004,8 +1359,7 @@
       ctx.stroke();
     }
     ctx.globalAlpha = 1;
-    if (settings.showSpeed && settings.showTracers !== false) {
-      drawSpeedTags(store, now, W, H, dpr, r.height, hiddenTypes);
+    if (settings.showHeight && settings.showTracers !== false) {
       drawPeakTags(store, now, W, H, dpr, r.height, hiddenTypes);
     }
 
@@ -2054,10 +1408,6 @@
   function setStatus() {
     refreshScore();
     if (!statusEl || picking || performance.now() < flashUntil) return;
-    if (courtPick || courtCheck) {
-      statusEl.textContent = "Marking the court · Esc to cancel";
-      return;
-    }
     let dot = "";
     let text = "";
     if (orphaned) {
@@ -2077,7 +1427,7 @@
       text = "Helper app not running";
     } else {
       dot = "ok";
-      text = "Tracing" + (lastMs != null ? ` · ${Math.round(lastMs)} ms` : "") + (net ? (netAuto ? " · net (auto) ✓" : " · net ✓") : " · no net set") + (court ? " · court ✓" : "");
+      text = "Tracing" + (lastMs != null ? ` · ${Math.round(lastMs)} ms` : "") + (net ? (netAuto ? " · net (auto) ✓" : " · net ✓") : " · no net set");
       // The basic detector finds the ball in few real games: say so, or it looks broken.
       if (helperDetector === "motion") text += " · basic detector (restart helper for AI)";
       if (settings.showDebug) {
@@ -2131,31 +1481,6 @@
     }
   }
 
-  // A small "62 km/h" next to where each touch sent the ball off, shown while
-  // that flight is fresh.
-  function drawSpeedTags(store, now, W, H, dpr, cssH, hiddenTypes) {
-    const size = Math.max(11, Math.round(13 * (cssH / 720))) * dpr;
-    ctx.font = `600 ${size}px system-ui, -apple-system, Segoe UI, Roboto, sans-serif`;
-    ctx.textBaseline = "bottom";
-    ctx.lineJoin = "round";
-    ctx.lineWidth = Math.max(2, size / 5);
-    for (const g of store.tags || []) {
-      if (hiddenTypes.includes(g.label)) continue;
-      const age = now - g.at;
-      if (age < 0 || age > SPEED_TAG_SEC) continue;
-      const a = Math.min(1, age / 0.1, (SPEED_TAG_SEC - age) / 0.4);
-      const x = g.x * W + 8 * dpr;
-      const y = g.y * H - 6 * dpr;
-      const text = `${g.kmh} km/h`;
-      ctx.globalAlpha = a;
-      ctx.strokeStyle = "rgba(0,0,0,0.75)";
-      ctx.strokeText(text, x, y);
-      ctx.fillStyle = VBT_COLORS[g.label] || "#fff";
-      ctx.fillText(text, x, y);
-    }
-    ctx.globalAlpha = 1;
-  }
-
   // "2.1 m above net" over the top of a set, shown once the set has landed.
   function drawPeakTags(store, now, W, H, dpr, cssH, hiddenTypes) {
     const size = Math.max(11, Math.round(13 * (cssH / 720))) * dpr;
@@ -2168,8 +1493,8 @@
       if (s.peak == null || s.peak < 0.3 || s.end == null || !s.pts.length) continue;
       if (hiddenTypes.includes(s.label)) continue;
       const age = now - s.end;
-      if (age < 0 || age > SPEED_TAG_SEC) continue;
-      const a = Math.min(1, age / 0.1, (SPEED_TAG_SEC - age) / 0.4);
+      if (age < 0 || age > PEAK_TAG_SEC) continue;
+      const a = Math.min(1, age / 0.1, (PEAK_TAG_SEC - age) / 0.4);
       let top = s.pts[0];
       for (const p of s.pts) if (p.y < top.y) top = p;
       const text = `${s.peak.toFixed(1)} m above net`;
@@ -2207,17 +1532,14 @@
     if (!settings.showCard || !container || recording) return;
     const n = list.indexOf(r) + 1;
     const ts = touchesIn(touchList, r.t, endT);
-    let fastest = null;
     let highest = null;
     for (const f of ts) {
-      if (f.kmh != null && (!fastest || f.kmh > fastest.kmh)) fastest = f;
       if (f.label === "set" && f.peak != null && (!highest || f.peak > highest.peak)) highest = f;
     }
     const dur = Math.max(0, endT - r.t);
     const line1 = [`Rally ${n}`, `${r.touches} touch${r.touches === 1 ? "" : "es"}`, `${dur.toFixed(1)} s`];
     const line2 = [];
-    if (fastest && settings.showSpeed) line2.push(`fastest: ${fastest.label} ${fastest.kmh} km/h`);
-    if (highest && settings.showSpeed) line2.push(`highest set: ${highest.peak.toFixed(1)} m`);
+    if (highest && settings.showHeight) line2.push(`highest set: ${highest.peak.toFixed(1)} m`);
     if (!cardEl) {
       cardEl = el("div", "vbt-card");
       container.appendChild(cardEl);
@@ -2232,15 +1554,6 @@
   }
 
   // ------------------------------------------- rallies only (skip dead time)
-  // Readings no player could hit (a set at 90 km/h): leave them out. The
-  // helper only sends speeds its 3D fit is sure of, so this rarely fires.
-  const MAX_KMH = { set: 60, receive: 100, dig: 110, free: 70, serve: 140, attack: 150, block: 150 };
-  const MIN_KMH = { serve: 25, attack: 30 }; // slower than this is a misread toss or tip
-  function plausibleKmh(label, kmh) {
-    if (kmh == null || kmh > (MAX_KMH[label] || 150) || kmh < (MIN_KMH[label] || 0)) return undefined;
-    return kmh;
-  }
-
   function onLiveRallyEnd(r, t, list) {
     if (ff && ff.needEnd) {
       // ] pressed mid-rally: this rally is over, now look for the next serve.
@@ -2433,7 +1746,7 @@
   // ] next rally, [ previous rally, R replay last rally slowly, G rallies only,
   // H tracers on/off. (YouTube's own keys are left alone.)
   function onKey(e) {
-    if (!video || picking || courtPick || courtCheck || e.ctrlKey || e.metaKey || e.altKey) return;
+    if (!video || picking || e.ctrlKey || e.metaKey || e.altKey) return;
     const t = e.target;
     if (t && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName))) return;
     const k = e.key;
@@ -2777,17 +2090,16 @@
     }
     if (!settings.showStats) return;
     const fl = currentFlights();
-    const sp = (kmh) => (settings.showSpeed && kmh != null ? ` · ${kmh} km/h` : "");
-    const pk = (label, m) => (settings.showSpeed && label === "set" && m != null ? ` · ${m.toFixed(1)} m` : "");
+    const pk = (label, m) => (settings.showHeight && label === "set" && m != null ? ` · ${m.toFixed(1)} m` : "");
     if (fl.length) {
-      side.appendChild(el("h4", null, settings.showSpeed && court ? "Last touches (air time · speed)" : "Last touches (air time)"));
+      side.appendChild(el("h4", null, "Last touches (air time)"));
       for (const f of fl) {
         const air = f.air != null ? f.air.toFixed(2) + " s" : "end";
-        side.appendChild(row(f.label, air + sp(f.kmh) + pk(f.label, f.peak)));
+        side.appendChild(row(f.label, air + pk(f.label, f.peak)));
       }
     }
     // Averages: folded away until clicked; one or two numbers per touch type
-    // (sets: tempo and height; the rest: speed), types seen at least 3 times.
+    // (sets: tempo and height; the rest: air time), types seen at least 3 times.
     const avgs = currentAverages().filter((a) => a.n >= 3);
     if (avgs.length) {
       const open = !!settings.avgOpen;
@@ -2801,39 +2113,22 @@
       );
       if (open) {
         for (const a of avgs) {
-          const v = a.vn ? Math.round(a.vsum / a.vn) : null;
-          let text;
-          if (a.label === "set") text = `${(a.sum / a.n).toFixed(2)} s` + (settings.showSpeed && a.hn ? ` · ${(a.hsum / a.hn).toFixed(1)} m` : "");
-          else text = settings.showSpeed && v != null ? `${v} km/h` : `${(a.sum / a.n).toFixed(2)} s`;
+          let text = `${(a.sum / a.n).toFixed(2)} s`;
+          if (a.label === "set" && settings.showHeight && a.hn) text += ` · ${(a.hsum / a.hn).toFixed(1)} m`;
           side.appendChild(row(a.label, text));
         }
       }
     }
     const touches = currentTouches();
-    if (settings.showSpeed && !court) {
-      side.appendChild(el("div", "keys", "Ball speeds: click Mark court (once per gym)"));
-    }
-    if (settings.showSpeed) {
-      const best = [];
-      for (const label of ["serve", "attack"]) {
-        let top = null;
-        for (const f of touches) if (f.label === label && f.kmh != null && (!top || f.kmh > top.kmh)) top = f;
-        if (top) best.push(top);
-      }
+    if (settings.showHeight) {
       let high = null;
       for (const f of touches) if (f.label === "set" && f.peak != null && (!high || f.peak > high.peak)) high = f;
-      if (best.length || high) {
+      if (high) {
         side.appendChild(el("h4", null, "Best (click to watch)"));
-        for (const f of best) {
-          const start = f.flight ?? f.t - f.air;
-          side.appendChild(clickable(row(f.label, `${f.kmh} km/h · ${fmtTime(start)}`), () => seekTo(start - 1.5), `Watch this ${f.label}`));
-        }
-        if (high) {
-          const start = high.flight ?? high.t - high.air;
-          side.appendChild(
-            clickable(row("set", `${high.peak.toFixed(1)} m above net · ${fmtTime(start)}`), () => seekTo(start - 1.5), "Watch the highest set")
-          );
-        }
+        const start = high.flight ?? high.t - high.air;
+        side.appendChild(
+          clickable(row("set", `${high.peak.toFixed(1)} m above net · ${fmtTime(start)}`), () => seekTo(start - 1.5), "Watch the highest set")
+        );
       }
     }
     const rallies = currentRallies();
@@ -2860,7 +2155,7 @@
     }
     if (touches.length) {
       const exp = el("div", "row replay", "⇩ Save all touches (CSV)");
-      side.appendChild(clickable(exp, () => exportTouches(touches), "Download every touch with its time, rally, air time, speed and set height"));
+      side.appendChild(clickable(exp, () => exportTouches(touches), "Download every touch with its time, rally, air time and set height"));
     }
     side.appendChild(el("div", "keys", "Keys: [ ] rallies · R replay · G rallies only · T tracers · H this panel · , . point to Near / Far"));
   }
@@ -2872,14 +2167,14 @@
   // A spreadsheet of the touches so far: open it in Excel or Google Sheets.
   function exportTouches(touches) {
     const rallies = currentRallies();
-    const lines = ["video_time_s,clock,rally,touch,air_time_s,speed_kmh,peak_above_net_m"];
+    const lines = ["video_time_s,clock,rally,touch,air_time_s,peak_above_net_m"];
     for (const f of [...touches].sort((a, b) => a.t - b.t)) {
       const start = f.flight ?? f.t - f.air;
       let rally = 0;
       rallies.forEach((r, i) => {
         if (r.t <= start + 0.05) rally = i + 1;
       });
-      lines.push([start.toFixed(2), fmtTime(start), rally || "", f.label, f.air != null ? f.air.toFixed(2) : "", f.kmh ?? "", f.peak ?? ""].join(","));
+      lines.push([start.toFixed(2), fmtTime(start), rally || "", f.label, f.air != null ? f.air.toFixed(2) : "", f.peak ?? ""].join(","));
     }
     const blob = new Blob([lines.join("\n") + "\n"], { type: "text/csv" });
     const a = document.createElement("a");
@@ -2897,7 +2192,7 @@
   function currentAverages() {
     return Object.entries(statsLog)
       .filter(([, k]) => k.n > 0)
-      .map(([label, k]) => ({ label, n: k.n, sum: k.sum, vn: k.vn || 0, vsum: k.vsum || 0, hn: k.hn || 0, hsum: k.hsum || 0 }));
+      .map(([label, k]) => ({ label, n: k.n, sum: k.sum, hn: k.hn || 0, hsum: k.hsum || 0 }));
   }
 
   // ------------------------------------------------------------------- boot

@@ -72,7 +72,7 @@ try {
   console.log('Popup exported the saved video labels as JSON.');
   await popup.close();
 
-  for (const picker of ['Set net', 'Mark court']) {
+  for (const picker of ['Set net']) {
     await button(picker);
     await page.keyboard.press('x');
     await page.keyboard.press('z');

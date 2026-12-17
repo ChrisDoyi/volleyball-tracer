@@ -262,7 +262,7 @@
         "end_t": 21,
         "server": null,
         "winner": "far",
-        "note": "Edit opens on blue players already moving. Launch unclear.",
+        "note": "The first path starts high around 3 s. Blue huddles at 10 s and is defending again at 12 s. Review as two possible exchanges before scoring.",
         "confidence": "guess"
       },
       {
@@ -318,7 +318,7 @@
         "end_t": 132,
         "server": null,
         "winner": "near",
-        "note": "Cut from a huddle to play. Launch not visible.",
+        "note": "Blue huddles at 118 s and play is underway by 120 s. The launch comes from the edge of the frame. A second huddle at 128 s needs a separate boundary review.",
         "confidence": "guess"
       },
       {
@@ -666,11 +666,11 @@
         "winner": null
       },
       {
-        "serve_t": 106,
+        "serve_t": 112,
         "end_t": 119,
         "server": null,
         "winner": "near",
-        "note": "Ball returned after prior huddle. Unclear whether play resumed here.",
+        "note": "At 104 s the gray shirt holds the ball during the reset. The ball is in play by 114 s. The server is outside the useful view.",
         "confidence": "guess"
       },
       {
@@ -798,7 +798,7 @@
         "end_t": null,
         "server": null,
         "winner": null,
-        "note": "Oblique view. Brief path as players reposition.",
+        "note": "Players are upright at 176 s. The short path at 178 s could be a serve or a ball return just before the clip ends.",
         "confidence": "guess"
       }
     ]

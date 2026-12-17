@@ -1469,6 +1469,11 @@ class Tracker:
 
     def _serve_origin(self, flight, points):
         """Estimate the side at the first sighting from the end-line depth fit."""
+        # With the court marked the 3D fit knows which end the serve came from:
+        # trust it first (the size-based depth below is unsure on 1 serve in 3).
+        side = self._court_serve_origin(flight, points)
+        if side:
+            return side, "clear calibrated flight"
         line = self._q_line(points, flight, max_age=0.24)
         margin = max(0.18, self.cfg.end_touch_margin)
 

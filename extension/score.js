@@ -93,6 +93,28 @@ const VBT_SCORE = (() => {
       serve.t <= rewind.airborne + 0.25 ? "covered" : "gap";
   }
 
-  return { at, add, display, scoutResult };
+  function scoutFrame(spacing, time) {
+    if (!Number.isFinite(time)) return false;
+    if (spacing.last == null) {
+      spacing.last = time;
+      return true;
+    }
+    const gap = time - spacing.last;
+    if (gap === 0) return true;
+    if (gap < 0) return false;
+    spacing.last = time;
+    spacing.gaps.push(gap);
+    return gap <= 0.6 + 1e-9;
+  }
+
+  function scoutSummary(spacing, skipped) {
+    if (!spacing?.gaps.length) return "";
+    const gaps = [...spacing.gaps].sort((a, b) => a - b);
+    const i = Math.floor(gaps.length / 2);
+    const median = gaps.length % 2 ? gaps[i] : (gaps[i - 1] + gaps[i]) / 2;
+    return `Skipped ${Math.round(skipped)} s · frames every ${median.toFixed(1)} s`;
+  }
+
+  return { at, add, display, scoutResult, scoutFrame, scoutSummary };
 })();
 if (typeof module !== "undefined") module.exports = VBT_SCORE;

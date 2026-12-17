@@ -233,12 +233,13 @@
       if (msg.cands) debugInfo = { cands: msg.cands, tracking: msg.tracking, t: msg.t };
       const request = seqTarget.get(msg.seq);
       const store = request?.store || live;
-      if (store === live && request?.scout && request.scout === ff && ff.scoreScout) {
+      if (store === live && request?.scout && request.scout === ff) {
+        const firstFrame = ff.scoutSpacing.last == null;
+        const close = VBT_SCORE.scoutFrame(ff.scoutSpacing, msg.t);
         // Frames further apart than this can let a short rally slip past the
         // scout (scout_skips.py: 3 of 111 rallies at 0.4 s, 7 at 0.8 s), so
         // only a closely sampled skip may keep the score.
-        if (msg.t - ff.scoreScout.last > 0.6) ff.scoreScout = null;
-        else ff.scoreScout.last = msg.t;
+        if (!close || (firstFrame && msg.t - ff.floor > 0.6 + 1e-9)) ff.scoreScout = false;
       }
       if (request && !request.scout && store === live && !ff && !recording) {
         observeScore(msg.t, msg.events || []);
@@ -606,6 +607,7 @@
     container.appendChild(courtBox);
 
     v.addEventListener("seeking", onSeek);
+    v.addEventListener("ended", onScoutEnded);
     v.addEventListener("loadedmetadata", onNewMedia);
     loadVideoData();
     renderSide(true);
@@ -618,6 +620,7 @@
     if (picking) stopPicking();
     if (courtPick || courtCheck) stopCourtPick(false);
     video.removeEventListener("seeking", onSeek);
+    video.removeEventListener("ended", onScoutEnded);
     video.removeEventListener("loadedmetadata", onNewMedia);
     window.removeEventListener("keydown", onKey, true);
     if (recording) {
@@ -2237,6 +2240,7 @@
       ff.needEnd = false;
       ff.endT = t;
       ff.floor = video.currentTime;
+      ff.scoutSpacing = { last: null, gaps: [] };
       video.playbackRate = FF_FAST;
       return;
     }
@@ -2308,6 +2312,7 @@
     ff.scoreScout = null;
     ff.endT = midRally ? null : now;
     ff.floor = midRally ? null : now;
+    ff.scoutSpacing = { last: null, gaps: [] };
     ff.needEnd = midRally;
     video.playbackRate = midRally ? FF_RATE : FF_FAST;
     if (!midRally) lastCaptureMode = null;
@@ -2324,6 +2329,7 @@
       ff.needEnd = false;
       ff.endT = now;
       ff.floor = now;
+      ff.scoutSpacing = { last: null, gaps: [] };
       video.playbackRate = FF_FAST;
     }
   }
@@ -2331,7 +2337,8 @@
   function startFastScout(endT, floor, afterRallyEnd = false) {
     scoreRewind = null;
     if (!ff) ff = { prevRate: video.playbackRate || 1 };
-    ff.scoreScout = afterRallyEnd && floor <= scoreCoverage + 1.5 ? { last: floor } : null;
+    ff.scoreScout = afterRallyEnd && floor <= scoreCoverage + 1.5;
+    ff.scoutSpacing = { last: null, gaps: [] };
     ff.endT = endT;
     ff.floor = floor;
     ff.needEnd = false;
@@ -2354,6 +2361,7 @@
         !scoreEvents.some(e => e.type === "serve_start" && e.t > ff.floor && e.t < target - 0.1)) {
       scoreRewind = { from: target, last: target, airborne: t };
     }
+    const summary = VBT_SCORE.scoutSummary(ff.scoutSpacing, Math.max(0, (rewinding ? target : video.currentTime) - ff.floor));
     stopFastForward();
     if (rewinding) {
       rallyLog = rallyLog.filter((r) => r.t < target - 0.1);
@@ -2364,7 +2372,14 @@
     lastCaptureMode = null;
     // If no flight shows up soon it was a ball tossed back: carry on skipping.
     ffCheck = { from: target, until: target + 6 };
-    flashStatus(samePoint ? "Point still going" : "Ball in play", 1500);
+    flashStatus([samePoint ? "Point still going" : "Ball in play", summary].filter(Boolean).join(" · "), 2500);
+  }
+
+  function onScoutEnded() {
+    if (!ff || ff.needEnd) return;
+    const summary = VBT_SCORE.scoutSummary(ff.scoutSpacing, Math.max(0, video.currentTime - ff.floor));
+    stopFastForward();
+    if (summary) flashStatus(summary, 3500);
   }
 
   // Back at normal speed after a ball in the air: no flight by now means it

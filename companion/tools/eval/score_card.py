@@ -76,9 +76,12 @@ def card(clip, truth, result):
     got, used = match(points, hist)
     counts = Counter()
     lines = []
+    first = result.get("first")
     for i, p in enumerate(points):
         h = hist[got[i]] if i in got else None
-        if p["winner"] not in ("near", "far"):
+        if h is None and (first is None or p["rally_t"] is None or p["rally_t"] < first - MATCH):
+            verdict = "before first serve"  # the clip starts mid-game: nothing to score yet
+        elif p["winner"] not in ("near", "far"):
             verdict = "winner unknown"
         elif h is None:
             verdict = "lost"

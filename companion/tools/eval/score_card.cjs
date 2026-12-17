@@ -13,7 +13,10 @@ process.stdin.on("end", () => {
     const observations = [];
     for (const e of events) SCORE.add(observations, e);
     const score = SCORE.at(end, observations, []);
-    out[clip] = { near: score.near, far: score.far, unsure: score.unsure, history: score.history };
+    // The score starts counting at the first serve it sees: a rally before that
+    // one can't be scored by anyone watching from there.
+    const first = events.find((e) => e.type === "serve_start");
+    out[clip] = { near: score.near, far: score.far, unsure: score.unsure, history: score.history, first: first ? first.t : null };
   }
   process.stdout.write(JSON.stringify(out));
 });

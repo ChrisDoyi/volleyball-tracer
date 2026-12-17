@@ -18,6 +18,6 @@ def test_arrival_times_across_segments_and_repeated_trims():
         dict(type="drop", seg=2),
     ]
     counts, gaps = metrics(events)
-    assert counts == (1, .3, .3, 0, 1, 3, 1)
+    assert counts == (1, .3, .3, 0, 1, .25, 3, 1)
     assert gaps == [(1, 1.45, 1.7)]
-    assert metrics([])[0] == (0, "-", "-", 0, 0, 0, 0)
+    assert metrics([])[0] == (0, "-", "-", 0, 0, 0, 0, 0)
